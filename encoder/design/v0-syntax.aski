@@ -1,0 +1,206 @@
+;; Aski v0 — syntax design
+;;
+;; Three delimiters, three planets, context-dependent meaning.
+;;
+;; Glyph   Planet    Quality      Type-level form
+;; ()      Sol ☉     Identity     Domain/Enum — what it IS
+;; []      Luna ☽    Reflection   Methods/Behavior — how it changes
+;; {}      Saturn ♄  Structure    Struct — the skeleton that holds it
+;;
+;; The same delimiters recur in every context with the same
+;; planetary quality but context-appropriate meaning.
+;;
+;; All symbols resolve to domain ordinals via astrality.
+;; PascalCase = domain-level. camelCase = method-level.
+;; No variable names — types ARE names. Ordinal prefixes (1st- 2nd-)
+;; disambiguate when the same type appears more than once.
+
+
+;; ═══════════════════════════════════════════════════
+;; DOMAIN DECLARATIONS — Solar ()
+;; The sovereign variants. What exists.
+;; ═══════════════════════════════════════════════════
+
+;; Generator (no composition)
+Polarity (Solar Lunar)
+
+;; Composite (factors in parens before variants)
+;; Element (Polarity Polarity) (Fire Earth Air Water)
+;; TBD: how to distinguish composition from variants
+;; when both use () — may need two forms
+
+Element (Fire Earth Air Water)
+
+Modality (Cardinal Fixed Mutable)
+
+Phase (Becoming Manifest Retired)
+
+
+;; ═══════════════════════════════════════════════════
+;; STRUCT DECLARATIONS — Saturnian {}
+;; The skeleton. Named fields as bones.
+;; ═══════════════════════════════════════════════════
+
+User { name Name
+       age Age }
+
+Point { x F64
+        y F64 }
+
+
+;; ═══════════════════════════════════════════════════
+;; TRAIT DECLARATIONS — Solar envelope, Lunar content
+;; A domain of behavior: () wrapping []
+;; ═══════════════════════════════════════════════════
+
+;; Trait — the contract (what methods must exist)
+Greetable ([greet __ farewell __])
+
+Sortable ([compare __])
+
+;; Supertraits — TBD, possibly domain composition
+;; Printable (Display Debug) ([print __])
+
+
+;; ═══════════════════════════════════════════════════
+;; TRAIT IMPLS — Lunar []
+;; The trait gathers its reflections.
+;; Solar declaration owns its lunar implementations.
+;; ═══════════════════════════════════════════════════
+
+Greetable [User [greet ___ farewell ___]
+           Admin [greet ___ farewell ___]]
+
+;; Inherent methods — no trait, just the type's own behavior
+User [validate ___ rename ___]
+
+
+;; ═══════════════════════════════════════════════════
+;; FUNCTION SIGNATURES
+;; ═══════════════════════════════════════════════════
+
+;; Input params in (), return type bare, body in {}
+;; No variable names — types are names.
+;; Ordinal disambiguation: 1st-U32 2nd-U32 only when needed.
+
+;; add : (U32, U32) -> U32
+add (U32 U32) U32 { ___ }
+
+;; When same type appears once, just reference it in the body
+;; When same type appears N times, U32_0 U32_1 ... auto-bound
+
+;; greet : (Name) -> Greeting
+greet (Name) Greeting { ___ }
+
+;; Self is Self. & for borrowing.
+;; Mutability: lunar delimiter in context (TBD).
+
+
+;; ═══════════════════════════════════════════════════
+;; GENERICS — Capability domain
+;; ═══════════════════════════════════════════════════
+
+;; Generics are a domain. Capability variants: Sort, Display, Clone, etc.
+;; Bounds are domain references like everything else.
+
+;; Single bound
+;; first : forall T: Display. [T] -> T
+first ([{T Display}]) T { ___ }
+
+;; Multiple bounds — lunar [] for the list of capabilities
+first ([{T [Sort Display]}]) T { ___ }
+
+;; Separate where clause
+first ([T]) {T [Sort Display]} T { ___ }
+
+
+;; ═══════════════════════════════════════════════════
+;; FUNCTION BODY — inside {}
+;; ═══════════════════════════════════════════════════
+
+;; Local binding — saturnian {} (containment, allocation)
+;; {Result} compute
+;; → allocates a local slot of type Result, bound to compute's output
+
+;; Sequencing
+;; {A} foo
+;; {B} bar A
+;; baz B
+;; → last expression is the return (tail position)
+
+;; Method call
+;; User.greet Name
+
+;; Pattern match — solar () (identity: which variant IS it?)
+;; (Shape
+;;   Circle [area_circle Radius]
+;;   Rect [area_rect Width Height])
+
+;; If/else is just a Bool match
+;; (Bool
+;;   True [save]
+;;   False [reject])
+
+;; Option match
+;; (Option
+;;   Some [process Val]
+;;   None [])
+
+;; For loop — lunar [] (the list reflecting through each item)
+;; List [process Item]
+
+;; Error propagation
+;; {Val} parse Input ?
+;; TBD: ? operator or structural equivalent
+
+;; Return — tail position, just the final symbol
+;; no return keyword needed
+
+
+;; ═══════════════════════════════════════════════════
+;; GENERATORS (gen)
+;; ═══════════════════════════════════════════════════
+
+;; gen fn is sugar for returning an Iterator.
+;; The function yields values; when the body ends,
+;; the iterator signals completion.
+;; TBD: syntax for yield
+
+
+;; ═══════════════════════════════════════════════════
+;; ELIMINATED
+;; ═══════════════════════════════════════════════════
+
+;; Visibility     — lives in the module header object (TBD name)
+;; async          — everything is async by default
+;; unsafe         — not needed yet
+;; extern         — not needed yet
+;; Variable names — types ARE names; ordinal prefix for disambiguation
+;; Newtype/tuple  — eliminated; even Age has a unit, so it's a struct
+;; let keyword    — replaced by {} delimiter for local binding
+;; return keyword — tail position
+;; if/else        — replaced by Bool domain match
+;; Commas         — no separators; whitespace only
+
+
+;; ═══════════════════════════════════════════════════
+;; TBD
+;; ═══════════════════════════════════════════════════
+
+;; - Closures
+;; - Lifetimes (needed for borrow scoping — not eliminated by capnp)
+;; - Yield syntax for generators
+;; - Error propagation (? or structural)
+;; - Loop/while/break/continue
+;; - Const evaluation
+;; - Contracts (requires/ensures)
+;; - Range expressions
+;; - Associated types and constants in traits
+;; - GATs
+;; - Blanket impls
+;; - Module header object (name? manifest? signature?)
+;; - Domain composition syntax (factors before variants)
+;; - Mutable references (lunar delimiter?)
+;; - Default trait method implementations
+;; - Type aliases
+;; - Pattern types / refinement types

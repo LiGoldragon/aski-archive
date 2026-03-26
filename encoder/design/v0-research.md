@@ -1,0 +1,111 @@
+# Aski v0 — Design Research
+
+## Delimiter–Planet Mapping
+
+The three delimiters correspond to the three planetary principles of the sema
+triad. The mapping is grounded in traditional astrological symbolism (glyph
+resemblance and essential nature).
+
+### () — Sol ☉
+
+**Glyph:** The circle is the solar glyph.
+
+**Essential nature:** Identity, form, archetype, the law, what IS.
+
+- Valens: "form, kingship, ordinance of the gods, intellectual light"
+- Ficino: "the sole image of pure intelligence"
+- Plato (Republic VI): the Sun/Good is the cause of *being*, not just visibility
+- Lilly: "always direct, never retrograde" — the declaration doesn't change
+
+**Type-level:** Domain/Enum declarations. "Domain" literally means dominion,
+sovereignty. The variants ARE the identity.
+
+**Trait declarations** use `()` wrapping `[]` — a solar envelope of lunar
+content. A trait is a domain of behavior.
+
+### [] — Luna ☽
+
+**Glyph:** The square brackets resemble the crescent.
+
+**Essential nature:** Reflection, manifestation, interaction, how things change.
+
+- Ptolemy: the Moon "shares in heating power because of the light which it
+  receives from the sun" — no essential heat of its own
+- Lilly: "changes nature according to the sign it is found in" — the chameleon.
+  This is polymorphism: same trait, different impl per type.
+- Valens: "man's life, body" — the impl is the *body* of the method
+- Lilly: "embassies, voyages, envoys, messages" — methods are how things
+  interact, communicate, relate
+- Hellenistic doctrine: Moon "receives planetary effluents and dispenses them
+  to earth" — receives the abstract contract, dispenses concrete behavior
+
+**Type-level:** Methods, behavior, implementation blocks. How a type changes
+and interacts with the world.
+
+### {} — Saturn ♄
+
+**Glyph:** The curly braces resemble the cross-and-curve of Saturn's glyph.
+
+**Essential nature:** Structure, boundary, containment, skeleton.
+
+- Cosmological: Saturn is the outermost boundary of the visible planetary system
+- Abu Ma'shar: "appraising, apportioning of lands" — dividing parts into wholes
+- Lilly: caves, walls, enclosed spaces — bounded containers
+- Medical astrology: Saturn rules the bones and skeleton — the framework that
+  holds the body together
+- Lilly: if begun when Saturn is strong, a structure "may continue 465 years"
+  — durability through proper structure
+
+**Type-level:** Struct declarations. Named fields as bones. The skeleton.
+
+## Trait vs Implementation
+
+**Trait = Solar.** The archetype, the form, the law of what must exist.
+A trait is "always direct, never retrograde" (Lilly) — it does not change.
+The Sun is the cause of being (Plato) — a trait gives being to the category.
+
+**Implementation = Lunar.** The reflection that has no light of its own.
+`impl Display for MyType` — the form is Solar (Display), the filling-in is
+Lunar. The Moon is context-dependent: different types implement the same trait
+differently. The chameleon.
+
+## Parameter Naming
+
+No variable names. Types ARE names. When the same type appears multiple times,
+ordinal prefixes disambiguate: `1st-Age 2nd-Age`. When a type appears once,
+it is referenced directly by its type symbol.
+
+This eliminates: variable names, `:` type annotation syntax, the concept of
+"binding a name to a type", `let` as a keyword, pattern destructuring syntax.
+
+## Generics as a Domain
+
+Generic bounds are a domain called Capability with variants Sort, Display,
+Clone, etc. A generic bound is just a domain reference like everything else.
+
+## Eliminated Concepts
+
+| Concept         | Reason                                           |
+|-----------------|--------------------------------------------------|
+| Visibility      | Lives in module header object                    |
+| async keyword   | Everything is async by default                   |
+| unsafe keyword  | Not needed yet                                   |
+| extern keyword  | Not needed yet                                   |
+| Variable names  | Types are names; ordinal disambiguation           |
+| Newtype/tuple   | Eliminated — even Age has a unit, so it's a struct|
+| let keyword     | Replaced by {} delimiter for local binding        |
+| return keyword  | Tail position                                    |
+| if/else         | Bool domain match                                |
+| Commas          | No separators; whitespace only                   |
+
+## Sources
+
+- Vettius Valens, Anthology I.1
+- Ptolemy, Tetrabiblos I.4
+- Marsilio Ficino, De Sole (1493)
+- Plato, Republic VI (508a-509b) — Analogy of the Sun
+- William Lilly, Christian Astrology (1647)
+- Agrippa, Three Books of Occult Philosophy
+- Abu Ma'shar (9th c.)
+- Emperor Julian, Hymn to King Helios
+- Corpus Hermeticum / Poimandres
