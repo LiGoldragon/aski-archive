@@ -17,6 +17,7 @@ Serializable ([serialize (Self) Bytes
                deserialize (Bytes) Self])
 
 ;; Trait for domain lookup
+;; Signature left open — each composite has different factor inputs
 FromAstrality ([from_astrality])
 
 
@@ -42,11 +43,11 @@ FromAstrality [Element [from_astrality (Polarity Polarity) Element { ___ }]
 ;; Inherent methods — no trait, just the type's own behavior
 ;; ═══════════════════════════════════════════════════
 
-User [validate (User) Bool { ___ }
-      rename (User Name) User { ___ }]
+User [validate (&Self) Bool { ___ }
+      rename (Self Name) Self { ___ }]
 
-NatalChart [element_balance (NatalChart) Element { ___ }
-            dominant_modality (NatalChart) Modality { ___ }]
+NatalChart [element_balance (&Self) Element { ___ }
+            dominant_modality (&Self) Modality { ___ }]
 
-Point [distance (Point Point) F64 { ___ }
-       midpoint (Point Point) Point { ___ }]
+Point [distance (&Self Point) F64 { ___ }
+       midpoint (&Self Point) Point { ___ }]

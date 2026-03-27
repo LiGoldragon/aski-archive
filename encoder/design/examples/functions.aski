@@ -80,5 +80,8 @@ Point [
   }
 
   ;; Self — consume
-  into_tuple (Self) (F64 F64) { ___ }
+  into_pair (Self) Pair { ___ }
 ]
+
+;; Pair would be a struct: Pair { X F64 Y F64 }
+;; No tuples — eliminated
