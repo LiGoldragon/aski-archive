@@ -8,16 +8,16 @@
 ;; ═══════════════════════════════════════════════════
 
 ;; Single input, single output
-greet (Name) Greeting { ^@Name }
+greet(Name) Greeting { ^@Name }
 
 ;; Multiple inputs, same type — ordinal suffix
-add (U32 U32) U32 { ^(@U32_0 + @U32_1) }
+add(U32 U32) U32 { ^(@U32_0 + @U32_1) }
 
 ;; No input
-now () Timestamp { ___ }
+now() Timestamp { ___ }
 
 ;; Multiple different types — no suffix needed
-format_chart (NatalChart Sign) String { ___ }
+format_chart(NatalChart Sign) String { ___ }
 
 
 ;; ═══════════════════════════════════════════════════
@@ -25,14 +25,14 @@ format_chart (NatalChart Sign) String { ___ }
 ;; ═══════════════════════════════════════════════════
 
 ;; Binding and sequencing
-process_chart (NatalChart) Report {
+process_chart(NatalChart) Report {
   Element  {@NatalChart.element_balance}
   Modality {@NatalChart.dominant_modality}
   ^(build @Element @Modality)
 }
 
 ;; Chain of bindings
-transform (Point F64) Point {
+transform(Point F64) Point {
   F64_0 {@Point.X + @F64}
   F64_1 {@Point.Y + @F64}
   ^(create @F64_0 @F64_1)
@@ -43,7 +43,7 @@ transform (Point F64) Point {
 ;; Method calls — dot namespace
 ;; ═══════════════════════════════════════════════════
 
-describe_user (User) String {
+describe_user(User) String {
   Bool {@User.validate}
   ^@User.Name.print
 }
@@ -72,14 +72,14 @@ convert{A Display B From} ([A]) B { ___ }
 
 Point [
   ;; &Self — borrow, don't consume
-  magnitude (&Self) F64 {
+  magnitude(&Self) F64 {
     F64_0 {&@Self.X * &@Self.X}
     F64_1 {&@Self.Y * &@Self.Y}
     ^(sqrt @F64_0 + @F64_1)
   }
 
   ;; Self — consume
-  into_pair (Self) Pair { ___ }
+  into_pair(Self) Pair { ___ }
 ]
 
 ;; Pair would be a struct: Pair { X F64 Y F64 }

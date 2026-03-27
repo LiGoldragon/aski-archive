@@ -87,7 +87,8 @@ Sign (| (Element  {@Fire @Earth @Air @Water}
 ;; STRUCT DECLARATIONS — Saturnian {}
 ;; The skeleton. Opens a type-object context.
 ;; Every entry creates a sub-type scoped to the parent.
-;; No "fields" — R U8 means R is a single-member struct
+;; Fields are implicitly named (User.Name) and can create a new (private) type
+;; if one doesn't already exist in context — R U8 means R is a single-member struct
 ;; wrapping U8. Color.R and Color.G are distinct types.
 ;; ═══════════════════════════════════════════════════
 
@@ -111,9 +112,9 @@ Point { X F64
 
 ;; Trait — the contract (what methods must exist)
 ;; Method signatures: name (inputs) optional-output
-Greetable ([greet (Name)])
+Greetable ([greet(Name)])
 
-Sortable ([compare (Self Self) Ordering])
+Sortable ([compare(Self Self) Ordering])
 
 
 ;; ═══════════════════════════════════════════════════
@@ -123,12 +124,12 @@ Sortable ([compare (Self Self) Ordering])
 ;; ═══════════════════════════════════════════════════
 
 ;; Trait impl — body fills in the solar contract
-Greetable [User [greet (Name) { ^@Name.print }]
-           Admin [greet (Name) { ^@Name.print }]]
+Greetable [User [greet(Name) { ^@Name.print }]
+           Admin [greet(Name) { ^@Name.print }]]
 
 ;; Inherent methods — no trait, just the type's own behavior
-User [validate (&Self) Bool { ___ }
-      rename (Self Name) Self { ___ }]
+User [validate(&Self) Bool { ___ }
+      rename(Self Name) Self { ___ }]
 
 
 ;; ═══════════════════════════════════════════════════
@@ -140,11 +141,11 @@ User [validate (&Self) Bool { ___ }
 ;; _N suffix only when same type appears more than once.
 
 ;; add : (U32, U32) -> U32
-add (U32 U32) U32 { ^(@U32_0 + @U32_1) }
+add(U32 U32) U32 { ^(@U32_0 + @U32_1) }
 
 ;; greet : (Name) -> Greeting — single type, no suffix
 ;; ^ prefix returns the object
-greet (Name) Greeting { ^@Name }
+greet(Name) Greeting { ^@Name }
 
 ;; Self is Self. & for borrowing.
 ;; Mutability: TBD (lunar delimiter in context).
