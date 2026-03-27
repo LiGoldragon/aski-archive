@@ -12,8 +12,9 @@
 ;;
 ;; All symbols resolve to domain ordinals via astrality.
 ;; PascalCase = domain-level. camelCase = method-level.
-;; No variable names — types ARE names. Ordinal prefixes (1st- 2nd-)
-;; disambiguate when the same type appears more than once.
+;; No variable names — types ARE names. @ prefix references instances.
+;; Zero-indexed suffix (_0 _1) disambiguates when the same type
+;; appears more than once.
 
 
 ;; ═══════════════════════════════════════════════════
@@ -81,16 +82,14 @@ User [validate ___ rename ___]
 
 ;; Input params in (), return type bare, body in {}
 ;; No variable names — types are names.
-;; Ordinal disambiguation: 1st-U32 2nd-U32 only when needed.
+;; @ prefix references an instance. Zero-indexed suffix when duplicated.
 
 ;; add : (U32, U32) -> U32
-add (U32 U32) U32 { ___ }
+add (U32 U32) U32 { @U32_0 + @U32_1 }
 
-;; When same type appears once, just reference it in the body
-;; When same type appears N times, U32_0 U32_1 ... auto-bound
-
+;; When same type appears once, no suffix needed
 ;; greet : (Name) -> Greeting
-greet (Name) Greeting { ___ }
+greet (Name) Greeting { @Name }
 
 ;; Self is Self. & for borrowing.
 ;; Mutability: lunar delimiter in context (TBD).
@@ -176,7 +175,7 @@ first ([T]) {T [Sort Display]} T { ___ }
 ;; async          — everything is async by default
 ;; unsafe         — not needed yet
 ;; extern         — not needed yet
-;; Variable names — types ARE names; ordinal prefix for disambiguation
+;; Variable names — @ prefix for instance refs; _N suffix for disambiguation
 ;; Newtype/tuple  — eliminated; even Age has a unit, so it's a struct
 ;; let keyword    — replaced by {} delimiter for local binding
 ;; return keyword — tail position
