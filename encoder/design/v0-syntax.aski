@@ -10,11 +10,16 @@
 ;; The same delimiters recur in every context with the same
 ;; planetary quality but context-appropriate meaning.
 ;;
+;; Additional symbols:
+;; .       Namespace/method access
+;; @       Instance reference prefix
+;; _N      Zero-indexed suffix for disambiguation (same type > 1)
+;; ;;      Comment
+;;
 ;; All symbols resolve to domain ordinals via astrality.
-;; PascalCase = domain-level. camelCase = method-level.
-;; No variable names — types ARE names. @ prefix references instances.
-;; Zero-indexed suffix (_0 _1) disambiguates when the same type
-;; appears more than once.
+;; PascalCase = domain/type level. camelCase = method level.
+;; No variable names — types ARE names (deterministic:
+;; @ prefix + type symbol + optional ordinal suffix).
 
 
 ;; ═══════════════════════════════════════════════════
@@ -22,28 +27,60 @@
 ;; The sovereign variants. What exists.
 ;; ═══════════════════════════════════════════════════
 
-;; Generator (no composition)
+;; Generator (no composition — just identity)
 Polarity (Solar Lunar)
+Modality (Cardinal Fixed Mutable)
+Phase (Becoming Manifest Retired)
 
-;; Composite (factors in parens before variants)
-;; Element (Polarity Polarity) (Fire Earth Air Water)
-;; TBD: how to distinguish composition from variants
-;; when both use () — may need two forms
-
+;; Composite domains declare variants only.
+;; Composition is expressed separately via (| |).
 Element (Fire Earth Air Water)
 
-Modality (Cardinal Fixed Mutable)
 
-Phase (Becoming Manifest Retired)
+;; ═══════════════════════════════════════════════════
+;; DOMAIN COMPOSITION — Solar (| |)
+;; Factor matrix: headers declare axes, body is the
+;; variant grid. Rows = first factor, cols = second.
+;; ═══════════════════════════════════════════════════
+
+;; Fully declared headers — body is pure variant matrix
+Element (| (Polarity {@Solar @Lunar}
+            Polarity {@Solar @Lunar})
+  {[Fire  Air]
+   [Earth Water]}
+|)
+
+;; Partially declared — first factor inline, second in header
+Sign (| (Element
+         Modality {@Cardinal @Fixed @Mutable})
+  {[@Fire  Aries       Leo         Sagittarius]
+   [@Earth Capricorn   Taurus      Virgo]
+   [@Air   Libra       Aquarius    Gemini]
+   [@Water Cancer      Scorpio     Pisces]}
+|)
+
+;; Both headers declared — pure grid
+Sign (| (Element  {@Fire @Earth @Air @Water}
+         Modality {@Cardinal @Fixed @Mutable})
+  {[Aries       Leo         Sagittarius]
+   [Capricorn   Taurus      Virgo]
+   [Libra       Aquarius    Gemini]
+   [Cancer      Scorpio     Pisces]}
+|)
 
 
 ;; ═══════════════════════════════════════════════════
 ;; STRUCT DECLARATIONS — Saturnian {}
-;; The skeleton. Named fields as bones.
+;; The skeleton. Opens a type-object context —
+;; can contain nested domains, structs, fields.
 ;; ═══════════════════════════════════════════════════
 
-User { name Name
-       age Age }
+User {
+  Variant (One Two Three)
+  Name (Arthur Dorothee Adam)
+  Access { Level (Minimum Medium Maximum)
+           Branches (Main Development Research) }
+}
 
 Point { x F64
         y F64 }
@@ -55,12 +92,10 @@ Point { x F64
 ;; ═══════════════════════════════════════════════════
 
 ;; Trait — the contract (what methods must exist)
-Greetable ([greet __ farewell __])
+;; Method signatures: name (inputs) optional-output
+Greetable ([greet (Name)])
 
-Sortable ([compare __])
-
-;; Supertraits — TBD, possibly domain composition
-;; Printable (Display Debug) ([print __])
+Sortable ([compare (Self Self) Ordering])
 
 
 ;; ═══════════════════════════════════════════════════
@@ -69,11 +104,13 @@ Sortable ([compare __])
 ;; Solar declaration owns its lunar implementations.
 ;; ═══════════════════════════════════════════════════
 
-Greetable [User [greet ___ farewell ___]
-           Admin [greet ___ farewell ___]]
+;; Trait impl — body fills in the solar contract
+Greetable [User [greet (Name) { @Name.print }]
+           Admin [greet (Name) { @Name.print }]]
 
 ;; Inherent methods — no trait, just the type's own behavior
-User [validate ___ rename ___]
+User [validate (User) Bool { ___ }
+      rename (User Name) User { ___ }]
 
 
 ;; ═══════════════════════════════════════════════════
@@ -81,18 +118,17 @@ User [validate ___ rename ___]
 ;; ═══════════════════════════════════════════════════
 
 ;; Input params in (), return type bare, body in {}
-;; No variable names — types are names.
-;; @ prefix references an instance. Zero-indexed suffix when duplicated.
+;; @ prefix references an instance.
+;; _N suffix only when same type appears more than once.
 
 ;; add : (U32, U32) -> U32
 add (U32 U32) U32 { @U32_0 + @U32_1 }
 
-;; When same type appears once, no suffix needed
-;; greet : (Name) -> Greeting
+;; greet : (Name) -> Greeting — single type, no suffix
 greet (Name) Greeting { @Name }
 
 ;; Self is Self. & for borrowing.
-;; Mutability: lunar delimiter in context (TBD).
+;; Mutability: TBD (lunar delimiter in context).
 
 
 ;; ═══════════════════════════════════════════════════
@@ -102,11 +138,10 @@ greet (Name) Greeting { @Name }
 ;; Generics are a domain. Capability variants: Sort, Display, Clone, etc.
 ;; Bounds are domain references like everything else.
 
-;; Single bound
-;; first : forall T: Display. [T] -> T
+;; Single bound — {} binds the generic, contains the constraint
 first ([{T Display}]) T { ___ }
 
-;; Multiple bounds — lunar [] for the list of capabilities
+;; Multiple bounds — [] for the capability list
 first ([{T [Sort Display]}]) T { ___ }
 
 ;; Separate where clause
@@ -117,43 +152,20 @@ first ([T]) {T [Sort Display]} T { ___ }
 ;; FUNCTION BODY — inside {}
 ;; ═══════════════════════════════════════════════════
 
-;; Local binding — saturnian {} (containment, allocation)
-;; Type names what's contained, braces hold the expression.
-;; Same pattern as every other form: PascalCase + delimiter.
+;; Local binding — Type {expr}
+;; Saturnian containment. Same form as every declaration.
 ;; Result {compute}
 
 ;; Sequencing
 ;; A {foo}
-;; B {bar A}
-;; baz B
+;; B {bar @A}
+;; baz @B
 ;; → last expression is the return (tail position)
 
-;; Method call
-;; User.greet Name
+;; Method call — dot namespace
+;; @User.greet @Name
 
-;; Pattern match — solar () (identity: which variant IS it?)
-;; (Shape
-;;   Circle [area_circle Radius]
-;;   Rect [area_rect Width Height])
-
-;; If/else is just a Bool match
-;; (Bool
-;;   True [save]
-;;   False [reject])
-
-;; Option match
-;; (Option
-;;   Some [process Val]
-;;   None [])
-
-;; For loop — lunar [] (the list reflecting through each item)
-;; List [process Item]
-
-;; Error propagation
-;; {Val} parse Input ?
-;; TBD: ? operator or structural equivalent
-
-;; Return — tail position, just the final symbol
+;; Return — tail position, just the final expression
 ;; no return keyword needed
 
 
@@ -171,16 +183,18 @@ first ([T]) {T [Sort Display]} T { ___ }
 ;; ELIMINATED
 ;; ═══════════════════════════════════════════════════
 
-;; Visibility     — lives in the module header object (TBD name)
-;; async          — everything is async by default
-;; unsafe         — not needed yet
-;; extern         — not needed yet
-;; Variable names — @ prefix for instance refs; _N suffix for disambiguation
-;; Newtype/tuple  — eliminated; even Age has a unit, so it's a struct
-;; let keyword    — replaced by {} delimiter for local binding
-;; return keyword — tail position
-;; if/else        — replaced by Bool domain match
-;; Commas         — no separators; whitespace only
+;; Visibility        — lives in the module header object (TBD name)
+;; async             — everything is async by default
+;; unsafe            — not needed yet
+;; extern            — not needed yet
+;; Arbitrary names   — deterministic: @Type or @Type_N
+;; Newtype/tuple     — eliminated; even Age has a unit, so it's a struct
+;; let keyword       — replaced by Type {expr} binding
+;; return keyword    — tail position
+;; if/else           — Bool domain match
+;; Commas            — no separators; whitespace only
+;; Domain composition
+;;   in declaration  — separate (| |) matrix form
 
 
 ;; ═══════════════════════════════════════════════════
@@ -188,10 +202,11 @@ first ([T]) {T [Sort Display]} T { ___ }
 ;; ═══════════════════════════════════════════════════
 
 ;; - Closures
-;; - Lifetimes (needed for borrow scoping — not eliminated by capnp)
+;; - Lifetimes (needed for borrow scoping)
 ;; - Yield syntax for generators
 ;; - Error propagation (? or structural)
 ;; - Loop/while/break/continue
+;; - Pattern matching in function bodies
 ;; - Const evaluation
 ;; - Contracts (requires/ensures)
 ;; - Range expressions
@@ -199,7 +214,7 @@ first ([T]) {T [Sort Display]} T { ___ }
 ;; - GATs
 ;; - Blanket impls
 ;; - Module header object (name? manifest? signature?)
-;; - Domain composition syntax (factors before variants)
+;; - Supertraits
 ;; - Mutable references (lunar delimiter?)
 ;; - Default trait method implementations
 ;; - Type aliases

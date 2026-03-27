@@ -23,6 +23,9 @@ sovereignty. The variants ARE the identity.
 **Trait declarations** use `()` wrapping `[]` — a solar envelope of lunar
 content. A trait is a domain of behavior.
 
+**Domain composition** uses `(| |)` — solar with guard markers. The composition
+is a matrix: factor headers declare axes, body holds the variant grid.
+
 ### [] — Luna ☽
 
 **Glyph:** The square brackets resemble the crescent.
@@ -57,46 +60,119 @@ and interacts with the world.
   — durability through proper structure
 
 **Type-level:** Struct declarations. Named fields as bones. The skeleton.
+Opens a full type-object context — can contain nested domains and structs.
+
+**Expression-level:** Local binding (`Type {expr}`), function body containment.
 
 ## Trait vs Implementation
 
 **Trait = Solar.** The archetype, the form, the law of what must exist.
 A trait is "always direct, never retrograde" (Lilly) — it does not change.
 The Sun is the cause of being (Plato) — a trait gives being to the category.
+Form: `TraitName ([method signatures])` — solar envelope of lunar content.
 
 **Implementation = Lunar.** The reflection that has no light of its own.
-`impl Display for MyType` — the form is Solar (Display), the filling-in is
-Lunar. The Moon is context-dependent: different types implement the same trait
+The trait gathers its reflections: `TraitName [Type [method bodies]]`.
+The Moon is context-dependent: different types implement the same trait
 differently. The chameleon.
 
-## Parameter Naming
+## Instance References
 
-No variable names. Types ARE names. When the same type appears multiple times,
-ordinal prefixes disambiguate: `1st-Age 2nd-Age`. When a type appears once,
-it is referenced directly by its type symbol.
+No variable names. Types ARE names. `@` prefix marks an instance reference.
+When the same type appears more than once, zero-indexed suffix disambiguates:
+`@U32_0`, `@U32_1`. When a type appears once, just `@U32`.
 
-This eliminates: variable names, `:` type annotation syntax, the concept of
-"binding a name to a type", `let` as a keyword, pattern destructuring syntax.
+This is deterministic — the "name" is computed from the type symbol, not
+chosen by the programmer.
+
+This eliminates: arbitrary variable names, `:` type annotation syntax, the
+concept of "binding a name to a type", `let` as a keyword.
+
+## Local Binding
+
+`Type {expr}` — the type names what's contained, the braces hold the
+expression that produces it. Same pattern as every other form in aski:
+`PascalCase + delimiter`. Saturn contains.
+
+## Domain Composition
+
+Composite domains have a separate `(| |)` declaration that expresses their
+factorization as a matrix.
+
+Factor values are declared as row/column headers in the signature. The body
+is the pure variant grid — rows correspond to first factor order, columns
+to second factor order.
+
+Fully declared headers (body is pure matrix):
+```
+Element (| (Polarity {@Solar @Lunar}
+            Polarity {@Solar @Lunar})
+  {[Fire  Air]
+   [Earth Water]}
+|)
+```
+
+Partially declared (first factor inline):
+```
+Sign (| (Element
+         Modality {@Cardinal @Fixed @Mutable})
+  {[@Fire  Aries       Leo         Sagittarius]
+   [@Earth Capricorn   Taurus      Virgo]
+   [@Air   Libra       Aquarius    Gemini]
+   [@Water Cancer      Scorpio     Pisces]}
+|)
+```
+
+Both headers declared (pure grid):
+```
+Sign (| (Element  {@Fire @Earth @Air @Water}
+         Modality {@Cardinal @Fixed @Mutable})
+  {[Aries       Leo         Sagittarius]
+   [Capricorn   Taurus      Virgo]
+   [Libra       Aquarius    Gemini]
+   [Cancer      Scorpio     Pisces]}
+|)
+```
+
+## Struct as Type-Object Context
+
+Struct declarations open a full context — they can contain nested domain
+declarations, nested structs, and fields. The `{}` is truly saturnian:
+a bounded world.
+
+```
+User {
+  Variant (One Two Three)
+  Name (Arthur Dorothee Adam)
+  Access { Level (Minimum Medium Maximum)
+           Branches (Main Development Research) }
+}
+```
 
 ## Generics as a Domain
 
 Generic bounds are a domain called Capability with variants Sort, Display,
 Clone, etc. A generic bound is just a domain reference like everything else.
 
+- Single bound: `[{T Display}]`
+- Multiple bounds: `[{T [Sort Display]}]`
+- Where clause: `{T [Sort Display]}`
+
 ## Eliminated Concepts
 
-| Concept         | Reason                                           |
-|-----------------|--------------------------------------------------|
-| Visibility      | Lives in module header object                    |
-| async keyword   | Everything is async by default                   |
-| unsafe keyword  | Not needed yet                                   |
-| extern keyword  | Not needed yet                                   |
-| Variable names  | Types are names; ordinal disambiguation           |
-| Newtype/tuple   | Eliminated — even Age has a unit, so it's a struct|
-| let keyword     | Replaced by {} delimiter for local binding        |
-| return keyword  | Tail position                                    |
-| if/else         | Bool domain match                                |
-| Commas          | No separators; whitespace only                   |
+| Concept              | Reason                                           |
+|----------------------|--------------------------------------------------|
+| Visibility           | Lives in module header object                    |
+| async keyword        | Everything is async by default                   |
+| unsafe keyword       | Not needed yet                                   |
+| extern keyword       | Not needed yet                                   |
+| Arbitrary var names  | Deterministic: @Type or @Type_N                  |
+| Newtype/tuple        | Eliminated — even Age has a unit, so it's a struct|
+| let keyword          | Replaced by Type {expr} binding                  |
+| return keyword       | Tail position                                    |
+| if/else              | Bool domain match                                |
+| Commas               | No separators; whitespace only                   |
+| Composition in decl  | Separate (| |) matrix form                       |
 
 ## Sources
 
