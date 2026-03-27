@@ -1,0 +1,52 @@
+;; traits.aski — Trait declarations and implementations
+
+
+;; ═══════════════════════════════════════════════════
+;; Trait declarations — solar () wrapping lunar []
+;; The contract: what methods must exist.
+;; ═══════════════════════════════════════════════════
+
+;; Simple trait — one method, no return
+Greetable ([greet (Name)])
+
+;; Trait with return type
+Sortable ([compare (Self Self) Ordering])
+
+;; Multiple methods
+Serializable ([serialize (Self) Bytes
+               deserialize (Bytes) Self])
+
+;; Trait for domain lookup
+FromAstrality ([from_astrality])
+
+
+;; ═══════════════════════════════════════════════════
+;; Trait impls — the trait gathers its reflections
+;; ═══════════════════════════════════════════════════
+
+;; Single type implementing a trait
+Greetable [User [greet (Name) { @Name.print }]]
+
+;; Multiple types implementing the same trait
+Sortable [U32 [compare (Self Self) Ordering { ___ }]
+          String [compare (Self Self) Ordering { ___ }]]
+
+;; FromAstrality — composition as behavior
+;; Each composite domain implements it with its factors as input
+FromAstrality [Element [from_astrality (Polarity Polarity) Element { ___ }]
+               Sign [from_astrality (Element Modality) Sign { ___ }]
+               Decan [from_astrality (Sign Modality) Decan { ___ }]]
+
+
+;; ═══════════════════════════════════════════════════
+;; Inherent methods — no trait, just the type's own behavior
+;; ═══════════════════════════════════════════════════
+
+User [validate (User) Bool { ___ }
+      rename (User Name) User { ___ }]
+
+NatalChart [element_balance (NatalChart) Element { ___ }
+            dominant_modality (NatalChart) Modality { ___ }]
+
+Point [distance (Point Point) F64 { ___ }
+       midpoint (Point Point) Point { ___ }]

@@ -1,0 +1,64 @@
+;; structs.aski — Struct declarations as type-object contexts
+
+
+;; ═══════════════════════════════════════════════════
+;; Simple struct — flat fields
+;; ═══════════════════════════════════════════════════
+
+Point { x F64
+        y F64 }
+
+Color { r U8
+        g U8
+        b U8
+        a U8 }
+
+
+;; ═══════════════════════════════════════════════════
+;; Struct with nested domains
+;; ═══════════════════════════════════════════════════
+
+User {
+  Variant (One Two Three)
+  Name (Arthur Dorothee Adam)
+  Access { Level (Minimum Medium Maximum)
+           Branches (Main Development Research) }
+}
+
+
+;; ═══════════════════════════════════════════════════
+;; Struct with domain-typed fields
+;; ═══════════════════════════════════════════════════
+
+NatalChart {
+  SunSign Sign
+  MoonSign Sign
+  Rising Sign
+  MoonPhase Phase
+}
+
+Thought {
+  Kind (Assertion Question Directive Observation)
+  Scope (Global Local)
+  Status Phase
+  Title String
+  Body String
+}
+
+
+;; ═══════════════════════════════════════════════════
+;; Deeply nested struct
+;; ═══════════════════════════════════════════════════
+
+World {
+  Agent {
+    Role (Reader Writer Admin)
+    Capability { Query Bool
+                 Mutate Bool
+                 Commit Bool }
+  }
+  Store {
+    Backend (Memory Disk Remote)
+    Format (Cozo CapnProto)
+  }
+}

@@ -1,5 +1,8 @@
 # Aski v0 — Design Research
 
+Examples: `examples/domains.aski`, `examples/structs.aski`,
+`examples/traits.aski`, `examples/functions.aski`
+
 ## Delimiter–Planet Mapping
 
 The three delimiters correspond to the three planetary principles of the sema

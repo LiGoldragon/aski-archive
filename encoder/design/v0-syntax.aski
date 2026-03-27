@@ -1,5 +1,8 @@
 ;; Aski v0 — syntax design
 ;;
+;; Examples: examples/domains.aski, examples/structs.aski,
+;;           examples/traits.aski, examples/functions.aski
+;;
 ;; Three delimiters, three planets, context-dependent meaning.
 ;;
 ;; Glyph   Planet    Quality      Type-level form

@@ -1,0 +1,81 @@
+;; functions.aski — Function signatures, bodies, generics
+
+
+;; ═══════════════════════════════════════════════════
+;; Basic functions — inputs () return-type body {}
+;; ═══════════════════════════════════════════════════
+
+;; Single input, single output
+greet (Name) Greeting { @Name }
+
+;; Multiple inputs, same type — ordinal suffix
+add (U32 U32) U32 { @U32_0 + @U32_1 }
+
+;; No input
+now () Timestamp { ___ }
+
+;; Multiple different types — no suffix needed
+format_chart (NatalChart Sign) String { ___ }
+
+
+;; ═══════════════════════════════════════════════════
+;; Local binding — Type {expr}
+;; ═══════════════════════════════════════════════════
+
+;; Binding and sequencing
+process_chart (NatalChart) Report {
+  Element  {@NatalChart.element_balance}
+  Modality {@NatalChart.dominant_modality}
+  Report   {build @Element @Modality}
+}
+
+;; Chain of bindings
+transform (Point F64) Point {
+  F64_0 {@Point.x + @F64}
+  F64_1 {@Point.y + @F64}
+  Point  {create @F64_0 @F64_1}
+}
+
+
+;; ═══════════════════════════════════════════════════
+;; Method calls — dot namespace
+;; ═══════════════════════════════════════════════════
+
+describe_user (User) String {
+  Bool {@User.validate}
+  String {@User.Name.print}
+}
+
+
+;; ═══════════════════════════════════════════════════
+;; Generics — Capability domain as bounds
+;; ═══════════════════════════════════════════════════
+
+;; Single capability bound
+first ([{T Display}]) T { ___ }
+
+;; Multiple capability bounds
+sorted_unique ([{T [Sort Display]}]) T { ___ }
+
+;; Separate where clause
+process ([T]) {T [Sort Display]} T { ___ }
+
+;; Two generic types
+convert ([{A Display} {B From}]) B { ___ }
+
+
+;; ═══════════════════════════════════════════════════
+;; Self in methods — borrowing with &
+;; ═══════════════════════════════════════════════════
+
+Point [
+  ;; &Self — borrow, don't consume
+  magnitude (&Self) F64 {
+    F64_0 {&@Self.x * &@Self.x}
+    F64_1 {&@Self.y * &@Self.y}
+    F64   {sqrt @F64_0 + @F64_1}
+  }
+
+  ;; Self — consume
+  into_tuple (Self) (F64 F64) { ___ }
+]
