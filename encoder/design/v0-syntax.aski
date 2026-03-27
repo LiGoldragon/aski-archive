@@ -111,7 +111,7 @@ Point { X F64
 ;; ═══════════════════════════════════════════════════
 
 ;; Trait — the contract (what methods must exist)
-;; Method signatures: name (inputs) optional-output
+;; Method signatures: name(inputs) optional-output
 Greetable ([greet(Name)])
 
 Sortable ([compare(Self Self) Ordering])
