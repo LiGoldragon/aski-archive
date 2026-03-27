@@ -26,11 +26,11 @@ Vec{T} { ___ }
 ;; Generic domain declarations
 ;; ═══════════════════════════════════════════════════
 
-;; Option — generic domain (solar variants)
-Option{T} (Some None)
+;; Option — Some wraps T, None is empty
+Option{T} (Some T None)
 
-;; Result — two type parameters
-Result{T E} (Ok Err)
+;; Result — Ok wraps T, Err wraps E
+Result{T E} (Ok T Err E)
 
 
 ;; ═══════════════════════════════════════════════════

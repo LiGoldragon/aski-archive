@@ -122,8 +122,8 @@ Greetable [User [greet (Name) { @Name.print }]
            Admin [greet (Name) { @Name.print }]]
 
 ;; Inherent methods — no trait, just the type's own behavior
-User [validate (User) Bool { ___ }
-      rename (User Name) User { ___ }]
+User [validate (&Self) Bool { ___ }
+      rename (Self Name) Self { ___ }]
 
 
 ;; ═══════════════════════════════════════════════════
@@ -160,7 +160,7 @@ Pair(Sign)
 ;; More generic types
 Vec{T} { ___ }
 Map{K V} { ___ }
-Option{T} (Some None)     ;; generic domain
+Option{T} (Some T None)   ;; Some wraps T, None is empty
 
 ;; Usage
 Vec(String)
@@ -175,20 +175,21 @@ Triad{X} (Solar_$X Lunar_$X Saturnian_$X)
 
 
 ;; ═══════════════════════════════════════════════════
-;; GENERICS IN FUNCTIONS — Capability domain
+;; GENERICS IN FUNCTIONS — same pattern as types
+;; name{params} then signature — one pattern everywhere.
 ;; ═══════════════════════════════════════════════════
 
 ;; Generics are a domain. Capability variants: Sort, Display, Clone, etc.
 ;; Bounds are domain references like everything else.
 
-;; Single bound — {} binds the generic, contains the constraint
-first ([{T Display}]) T { ___ }
+;; Single bound
+first{T Display} ([T]) T { ___ }
 
-;; Multiple bounds — [] for the capability list
-first ([{T [Sort Display]}]) T { ___ }
+;; Multiple bounds — [] for the capability list (lunar — behaviors)
+first{T [Sort Display]} ([T]) T { ___ }
 
-;; Separate where clause
-first ([T]) {T [Sort Display]} T { ___ }
+;; Two generic types
+convert{A Display B From} ([A]) B { ___ }
 
 
 ;; ═══════════════════════════════════════════════════

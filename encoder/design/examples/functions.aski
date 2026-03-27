@@ -51,20 +51,17 @@ describe_user (User) String {
 
 
 ;; ═══════════════════════════════════════════════════
-;; Generics — Capability domain as bounds
+;; Generics — same pattern as type-level: name{params}
 ;; ═══════════════════════════════════════════════════
 
 ;; Single capability bound
-first ([{T Display}]) T { ___ }
+first{T Display} ([T]) T { ___ }
 
-;; Multiple capability bounds
-sorted_unique ([{T [Sort Display]}]) T { ___ }
-
-;; Separate where clause
-process ([T]) {T [Sort Display]} T { ___ }
+;; Multiple capability bounds — [] for the list (lunar — behaviors)
+sorted_unique{T [Sort Display]} ([T]) T { ___ }
 
 ;; Two generic types
-convert ([{A Display} {B From}]) B { ___ }
+convert{A Display B From} ([A]) B { ___ }
 
 
 ;; ═══════════════════════════════════════════════════
