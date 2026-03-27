@@ -19,6 +19,7 @@
 ;; @       Instance reference prefix (@U32_0 — no ambiguity with Solar_0)
 ;; _N      Zero-indexed suffix for disambiguation (same type > 1)
 ;; $       Type-as-string interpolation (sugar for .into_string)
+;; ^       Return prefix — returns the object
 ;; ;;      Comment
 ;;
 ;; Named delimiters:
@@ -138,7 +139,8 @@ User [validate (&Self) Bool { ___ }
 add (U32 U32) U32 { @U32_0 + @U32_1 }
 
 ;; greet : (Name) -> Greeting — single type, no suffix
-greet (Name) Greeting { @Name }
+;; ^ prefix returns the object
+greet (Name) Greeting { ^@Name }
 
 ;; Self is Self. & for borrowing.
 ;; Mutability: TBD (lunar delimiter in context).
@@ -160,7 +162,7 @@ Pair(Sign)
 ;; More generic types
 Vec{T} { ___ }
 Map{K V} { ___ }
-Option{T} (Some T None)   ;; Some wraps T, None is empty
+Option{T} (Some(T) None)  ;; Some wraps T, None is empty
 
 ;; Usage
 Vec(String)
@@ -234,7 +236,7 @@ convert{A Display B From} ([A]) B { ___ }
 ;; Arbitrary names   — deterministic: @Type or @Type_N
 ;; Newtype/tuple     — eliminated; even Age has a unit, so it's a struct
 ;; let keyword       — replaced by Type {expr} binding
-;; return keyword    — tail position
+;; return keyword    — ^ prefix
 ;; if/else           — Bool domain match
 ;; Commas            — no separators; whitespace only
 ;; Domain composition
