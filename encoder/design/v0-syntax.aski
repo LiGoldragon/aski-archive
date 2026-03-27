@@ -119,12 +119,13 @@ first ([T]) {T [Sort Display]} T { ___ }
 ;; ═══════════════════════════════════════════════════
 
 ;; Local binding — saturnian {} (containment, allocation)
-;; {Result} compute
-;; → allocates a local slot of type Result, bound to compute's output
+;; Type names what's contained, braces hold the expression.
+;; Same pattern as every other form: PascalCase + delimiter.
+;; Result {compute}
 
 ;; Sequencing
-;; {A} foo
-;; {B} bar A
+;; A {foo}
+;; B {bar A}
 ;; baz B
 ;; → last expression is the return (tail position)
 
