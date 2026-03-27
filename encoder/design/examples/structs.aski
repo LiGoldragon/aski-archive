@@ -1,17 +1,30 @@
 ;; structs.aski — Struct declarations as type-object contexts
+;;
+;; {} opens a bounded world. Everything inside is a
+;; type declaration — domains, nested structs.
+;; No field:Type pairs. Every entry creates a sub-type.
+;;
+;; Color { R U8 } means R is a single-member struct
+;; containing U8, scoped to Color. Color.R and Color.G
+;; are distinct types even though both wrap U8.
 
 
 ;; ═══════════════════════════════════════════════════
-;; Simple struct — flat fields
+;; Simple struct — each entry is a sub-type
 ;; ═══════════════════════════════════════════════════
 
-Point { x F64
-        y F64 }
+Point { X F64
+        Y F64 }
 
-Color { r U8
-        g U8
-        b U8
-        a U8 }
+;; Point.X and Point.Y are distinct types wrapping F64
+
+Color { R U8
+        G U8
+        B U8
+        A U8 }
+
+;; Color.R, Color.G, Color.B, Color.A are each their
+;; own single-member struct — type-safe by construction
 
 
 ;; ═══════════════════════════════════════════════════
@@ -27,7 +40,7 @@ User {
 
 
 ;; ═══════════════════════════════════════════════════
-;; Struct with domain-typed fields
+;; Struct with sub-types wrapping external domains
 ;; ═══════════════════════════════════════════════════
 
 NatalChart {
@@ -36,6 +49,9 @@ NatalChart {
   Rising Sign
   MoonPhase Phase
 }
+
+;; NatalChart.SunSign, NatalChart.MoonSign, NatalChart.Rising
+;; are distinct types — can't pass a SunSign where Rising is expected
 
 Thought {
   Kind (Assertion Question Directive Observation)

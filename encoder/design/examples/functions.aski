@@ -31,8 +31,8 @@ process_chart (NatalChart) Report {
 
 ;; Chain of bindings
 transform (Point F64) Point {
-  F64_0 {@Point.x + @F64}
-  F64_1 {@Point.y + @F64}
+  F64_0 {@Point.X + @F64}
+  F64_1 {@Point.Y + @F64}
   Point  {create @F64_0 @F64_1}
 }
 
@@ -42,9 +42,12 @@ transform (Point F64) Point {
 ;; ═══════════════════════════════════════════════════
 
 describe_user (User) String {
-  Bool {@User.validate}
+  Bool   {@User.validate}
   String {@User.Name.print}
 }
+
+;; .validate is a method call (camelCase)
+;; .Name is a sub-type access (PascalCase)
 
 
 ;; ═══════════════════════════════════════════════════
@@ -71,8 +74,8 @@ convert ([{A Display} {B From}]) B { ___ }
 Point [
   ;; &Self — borrow, don't consume
   magnitude (&Self) F64 {
-    F64_0 {&@Self.x * &@Self.x}
-    F64_1 {&@Self.y * &@Self.y}
+    F64_0 {&@Self.X * &@Self.X}
+    F64_1 {&@Self.Y * &@Self.Y}
     F64   {sqrt @F64_0 + @F64_1}
   }
 

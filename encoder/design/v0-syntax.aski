@@ -74,8 +74,10 @@ Sign (| (Element  {@Fire @Earth @Air @Water}
 
 ;; ═══════════════════════════════════════════════════
 ;; STRUCT DECLARATIONS — Saturnian {}
-;; The skeleton. Opens a type-object context —
-;; can contain nested domains, structs, fields.
+;; The skeleton. Opens a type-object context.
+;; Every entry creates a sub-type scoped to the parent.
+;; No "fields" — R U8 means R is a single-member struct
+;; wrapping U8. Color.R and Color.G are distinct types.
 ;; ═══════════════════════════════════════════════════
 
 User {
@@ -85,8 +87,10 @@ User {
            Branches (Main Development Research) }
 }
 
-Point { x F64
-        y F64 }
+Point { X F64
+        Y F64 }
+
+;; Point.X and Point.Y are distinct types wrapping F64
 
 
 ;; ═══════════════════════════════════════════════════

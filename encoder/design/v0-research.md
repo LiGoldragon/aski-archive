@@ -140,8 +140,14 @@ Sign (| (Element  {@Fire @Earth @Air @Water}
 ## Struct as Type-Object Context
 
 Struct declarations open a full context — they can contain nested domain
-declarations, nested structs, and fields. The `{}` is truly saturnian:
-a bounded world.
+declarations, nested structs, and sub-types. The `{}` is truly saturnian:
+a bounded world. There are no "fields" in the traditional sense — every
+entry creates a sub-type scoped to the parent.
+
+`Color { R U8 }` does not mean "field R of type U8." It means `R` is a
+single-member struct containing `U8`, scoped to `Color`. `Color.R` and
+`Color.G` are distinct types even though both wrap `U8`. Type safety is
+structural, not nominal field naming.
 
 ```
 User {
@@ -150,6 +156,13 @@ User {
   Access { Level (Minimum Medium Maximum)
            Branches (Main Development Research) }
 }
+
+NatalChart {
+  SunSign Sign
+  MoonSign Sign
+  Rising Sign
+}
+;; SunSign, MoonSign, Rising are distinct types — cannot be interchanged
 ```
 
 ## Generics as a Domain
