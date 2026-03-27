@@ -1,4 +1,6 @@
 ;; functions.aski — Function signatures, bodies, generics
+;;
+;; ^ is mandatory for all returns — no implicit tail position.
 
 
 ;; ═══════════════════════════════════════════════════
@@ -6,10 +8,10 @@
 ;; ═══════════════════════════════════════════════════
 
 ;; Single input, single output
-greet (Name) Greeting { @Name }
+greet (Name) Greeting { ^@Name }
 
 ;; Multiple inputs, same type — ordinal suffix
-add (U32 U32) U32 { @U32_0 + @U32_1 }
+add (U32 U32) U32 { ^(@U32_0 + @U32_1) }
 
 ;; No input
 now () Timestamp { ___ }
@@ -26,14 +28,14 @@ format_chart (NatalChart Sign) String { ___ }
 process_chart (NatalChart) Report {
   Element  {@NatalChart.element_balance}
   Modality {@NatalChart.dominant_modality}
-  Report   {build @Element @Modality}
+  ^(build @Element @Modality)
 }
 
 ;; Chain of bindings
 transform (Point F64) Point {
   F64_0 {@Point.X + @F64}
   F64_1 {@Point.Y + @F64}
-  Point  {create @F64_0 @F64_1}
+  ^(create @F64_0 @F64_1)
 }
 
 
@@ -42,8 +44,8 @@ transform (Point F64) Point {
 ;; ═══════════════════════════════════════════════════
 
 describe_user (User) String {
-  Bool   {@User.validate}
-  String {@User.Name.print}
+  Bool {@User.validate}
+  ^@User.Name.print
 }
 
 ;; .validate is a method call (camelCase)
@@ -73,7 +75,7 @@ Point [
   magnitude (&Self) F64 {
     F64_0 {&@Self.X * &@Self.X}
     F64_1 {&@Self.Y * &@Self.Y}
-    F64   {sqrt @F64_0 + @F64_1}
+    ^(sqrt @F64_0 + @F64_1)
   }
 
   ;; Self — consume

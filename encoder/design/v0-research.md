@@ -1,5 +1,17 @@
 # Aski v0 — Design Research
 
+**Design principle: Highest signal-to-noise ratio for both humans and LLMs.**
+
+Every syntax decision optimizes for maximum meaning per character. No keywords,
+no redundancy, no ambiguity. Context-dependent delimiters over keyword
+proliferation. Types as names over arbitrary variable binding. Explicit return
+over implicit convention. Every symbol carries meaning — if it doesn't, it
+shouldn't exist.
+
+This is not minimalism for aesthetics. It is compression for bandwidth: the
+same information in fewer tokens means faster parsing, less hallucination,
+and clearer intent for both human readers and language models.
+
 Examples: `examples/domains.aski`, `examples/structs.aski`,
 `examples/traits.aski`, `examples/functions.aski`, `examples/generics.aski`
 

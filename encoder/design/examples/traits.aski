@@ -26,7 +26,7 @@ FromAstrality ([from_astrality])
 ;; ═══════════════════════════════════════════════════
 
 ;; Single type implementing a trait
-Greetable [User [greet (Name) { @Name.print }]]
+Greetable [User [greet (Name) { ^@Name.print }]]
 
 ;; Multiple types implementing the same trait
 Sortable [U32 [compare (Self Self) Ordering { ___ }]

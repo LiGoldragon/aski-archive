@@ -1,5 +1,9 @@
 ;; Aski v0 — syntax design
 ;;
+;; DESIGN PRINCIPLE: Highest signal-to-noise ratio for both humans and LLMs.
+;; Every syntax decision optimizes for maximum meaning per character.
+;; No keywords, no redundancy, no ambiguity — every symbol carries meaning.
+;;
 ;; Examples: examples/domains.aski, examples/structs.aski,
 ;;           examples/traits.aski, examples/functions.aski,
 ;;           examples/generics.aski
@@ -119,8 +123,8 @@ Sortable ([compare (Self Self) Ordering])
 ;; ═══════════════════════════════════════════════════
 
 ;; Trait impl — body fills in the solar contract
-Greetable [User [greet (Name) { @Name.print }]
-           Admin [greet (Name) { @Name.print }]]
+Greetable [User [greet (Name) { ^@Name.print }]
+           Admin [greet (Name) { ^@Name.print }]]
 
 ;; Inherent methods — no trait, just the type's own behavior
 User [validate (&Self) Bool { ___ }
@@ -136,7 +140,7 @@ User [validate (&Self) Bool { ___ }
 ;; _N suffix only when same type appears more than once.
 
 ;; add : (U32, U32) -> U32
-add (U32 U32) U32 { @U32_0 + @U32_1 }
+add (U32 U32) U32 { ^(@U32_0 + @U32_1) }
 
 ;; greet : (Name) -> Greeting — single type, no suffix
 ;; ^ prefix returns the object
@@ -205,14 +209,13 @@ convert{A Display B From} ([A]) B { ___ }
 ;; Sequencing
 ;; A {foo}
 ;; B {bar @A}
-;; baz @B
-;; → last expression is the return (tail position)
+;; ^(baz @B)
 
 ;; Method call — dot namespace
 ;; @User.greet @Name
 
-;; Return — tail position, just the final expression
-;; no return keyword needed
+;; Return — ^ prefix, always mandatory
+;; no implicit tail position
 
 
 ;; ═══════════════════════════════════════════════════
