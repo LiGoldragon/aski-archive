@@ -1,3 +1,4 @@
+;; # Original Design - Now Stale, by Li Goldragon
 ;; reserved words, like this one, each have specific interpretation rules
 ;; module is a three-form oblect (keyword(module) ModuleName Options)
 module simple
