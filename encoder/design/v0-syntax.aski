@@ -23,7 +23,7 @@
 ;;
 ;; Named delimiters:
 ;; Name(...)  Parameterized type instantiation (no space before paren)
-;; Name{(...) body}  Generic type declaration (binds type params)
+;; Name{params} body  Generic type declaration (binds type params)
 ;;
 ;; All symbols resolve to domain ordinals via astrality.
 ;; PascalCase = domain/type level. camelCase = method level.
@@ -146,21 +146,21 @@ greet (Name) Greeting { @Name }
 
 ;; ═══════════════════════════════════════════════════
 ;; GENERIC TYPES — Named delimiters
-;; Name{(...) body} declares, Name(...) instantiates.
+;; Name{params} body declares, Name(args) instantiates.
 ;; Space matters: Name (...) = domain, Name(...) = instantiation.
 ;; ═══════════════════════════════════════════════════
 
-;; Generic struct — {} binds params, () names them, {} is the body
-Pair{(T) { First T Second T }}
+;; Generic struct — {T} binds param, then struct body
+Pair{T} { First T Second T }
 
 ;; Instantiation — named delimiter, no space
 Pair(F64)
 Pair(Sign)
 
 ;; More generic types
-Vec{(T) { ___ }}
-Map{(K V) { ___ }}
-Option{(T) (Some None)}   ;; generic domain
+Vec{T} { ___ }
+Map{K V} { ___ }
+Option{T} (Some None)     ;; generic domain
 
 ;; Usage
 Vec(String)
@@ -169,7 +169,7 @@ Option(Age)
 
 ;; Type-objects are also instances — $X is sugar for X.into_string
 ;; This enables metaprogramming: variant names derived from type params
-Triad{(X) (Solar_$X Lunar_$X Saturnian_$X)}
+Triad{X} (Solar_$X Lunar_$X Saturnian_$X)
 
 ;; Triad(Aspect) produces (Solar_Aspect Lunar_Aspect Saturnian_Aspect)
 

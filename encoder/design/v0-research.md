@@ -171,7 +171,7 @@ Generic types use **named delimiters**: `Name(...)` for instantiation (no space
 before paren), distinguished from domain declaration `Name (...)` (with space).
 
 Declaration uses saturnian `{}` to bind type parameters:
-`Pair{(T) { First T Second T }}`. Instantiation is just `Pair(F64)`.
+`Pair{T} { First T Second T }`. Instantiation is just `Pair(F64)`.
 
 Generic bounds in functions use the Capability domain with variants Sort,
 Display, Clone, etc. A generic bound is a domain reference.

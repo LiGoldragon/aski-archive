@@ -1,7 +1,7 @@
 ;; generics.aski — Generic type declarations and instantiation
 ;;
 ;; Named delimiters: Name(...) = instantiation (no space before paren).
-;; Declaration: Name{(params) body} — saturnian {} binds the generic.
+;; Declaration: Name{params} body — saturnian {} binds the generic.
 ;; Space distinguishes: Name (...) = domain, Name(...) = parameterized type.
 
 
@@ -10,16 +10,16 @@
 ;; ═══════════════════════════════════════════════════
 
 ;; Pair — two values of the same type
-Pair{(T) { First T Second T }}
+Pair{T} { First T Second T }
 
 ;; Wrapper — single value
-Wrapper{(T) { Inner T }}
+Wrapper{T} { Inner T }
 
 ;; Map — two type parameters
-Map{(K V) { ___ }}
+Map{K V} { ___ }
 
 ;; Vec — collection of one type
-Vec{(T) { ___ }}
+Vec{T} { ___ }
 
 
 ;; ═══════════════════════════════════════════════════
@@ -27,10 +27,10 @@ Vec{(T) { ___ }}
 ;; ═══════════════════════════════════════════════════
 
 ;; Option — generic domain (solar variants)
-Option{(T) (Some None)}
+Option{T} (Some None)
 
 ;; Result — two type parameters
-Result{(T E) (Ok Err)}
+Result{T E} (Ok Err)
 
 
 ;; ═══════════════════════════════════════════════════
@@ -59,12 +59,12 @@ Result(User Error)
 ;; ═══════════════════════════════════════════════════
 
 ;; Triad generates three variants from a type parameter
-Triad{(X) (Solar_$X Lunar_$X Saturnian_$X)}
+Triad{X} (Solar_$X Lunar_$X Saturnian_$X)
 
 ;; Triad(Aspect) => (Solar_Aspect Lunar_Aspect Saturnian_Aspect)
 ;; Triad(Phase)  => (Solar_Phase Lunar_Phase Saturnian_Phase)
 
 ;; Polar generates two variants
-Polar{(X) (Active_$X Passive_$X)}
+Polar{X} (Active_$X Passive_$X)
 
 ;; Polar(Force) => (Active_Force Passive_Force)
