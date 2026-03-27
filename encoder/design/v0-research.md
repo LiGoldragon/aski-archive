@@ -1,7 +1,7 @@
 # Aski v0 — Design Research
 
 Examples: `examples/domains.aski`, `examples/structs.aski`,
-`examples/traits.aski`, `examples/functions.aski`
+`examples/traits.aski`, `examples/functions.aski`, `examples/generics.aski`
 
 ## Delimiter–Planet Mapping
 
@@ -165,14 +165,31 @@ NatalChart {
 ;; SunSign, MoonSign, Rising are distinct types — cannot be interchanged
 ```
 
-## Generics as a Domain
+## Generics — Named Delimiters
 
-Generic bounds are a domain called Capability with variants Sort, Display,
-Clone, etc. A generic bound is just a domain reference like everything else.
+Generic types use **named delimiters**: `Name(...)` for instantiation (no space
+before paren), distinguished from domain declaration `Name (...)` (with space).
+
+Declaration uses saturnian `{}` to bind type parameters:
+`Pair{(T) { First T Second T }}`. Instantiation is just `Pair(F64)`.
+
+Generic bounds in functions use the Capability domain with variants Sort,
+Display, Clone, etc. A generic bound is a domain reference.
 
 - Single bound: `[{T Display}]`
 - Multiple bounds: `[{T [Sort Display]}]`
 - Where clause: `{T [Sort Display]}`
+
+## Type-Objects as Instances
+
+Type-objects (domains, structs, traits) are also instances — they can be
+used as values, have methods called on them. `$X` is sugar for `X.into_string`,
+enabling metaprogramming: `Triad{(X) (Solar_$X Lunar_$X Saturnian_$X)}`
+generates variant names from the type parameter's string representation.
+
+This means `@` is for value-level instances, while bare `PascalCase` is the
+type-object-as-instance. No ambiguity: `@U32_0` is a value reference,
+`Solar_0` is a compound symbol name.
 
 ## Eliminated Concepts
 
