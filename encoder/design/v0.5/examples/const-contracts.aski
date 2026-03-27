@@ -1,0 +1,231 @@
+;; const-contracts.aski — Const evaluation, contracts, refinement types,
+;;                        type aliases, range expressions
+;;
+;; ! prefix = const (solar fixity)
+;; # prefix = contract (saturnian law)
+;; .. and ..= = range (kept from Rust)
+;; Aliases: PascalCase PascalCase at top level
+
+
+;; ═══════════════════════════════════════════════════
+;; CONST EVALUATION
+;; ═══════════════════════════════════════════════════
+
+;; Rust: const SIGN_COUNT: u32 = 12;
+!SignCount U32 {12}
+!DecanCount U32 {36}
+!ElementCount U32 {4}
+!ModalityCount U32 {3}
+!DegreesPerCircle F64 {360.0}
+!DegreesPerSign F64 {30.0}
+!DegreesPerDecan F64 {10.0}
+
+;; Const function — callable at compile time
+;; Rust: const fn degrees_in_signs(n: u32) -> f64 { n as f64 * 30.0 }
+!degreesInSigns(U32) F64 {
+  ^(@U32.toF64 * !DegreesPerSign)
+}
+
+;; Const using other consts
+!TotalDecans U32 {!SignCount * !ModalityCount}
+
+;; Const inside a struct
+Zodiac {
+  !Size U32 {12}
+  !FullCircle F64 {360.0}
+  Signs Vec(Sign)
+}
+
+;; Const generic — compile-time size parameter
+;; Rust: struct FixedVec<const N: usize, T> { ... }
+FixedVec{!N T} {
+  Data [T]
+  Len U32
+}
+
+;; Instantiation with const param
+FixedVec(!12 Sign)    ;; exactly 12 signs
+FixedVec(!36 Decan)   ;; exactly 36 decans
+
+
+;; ═══════════════════════════════════════════════════
+;; CONTRACTS — preconditions and postconditions
+;; ═══════════════════════════════════════════════════
+
+;; Precondition: #(condition) before body
+;; Postcondition: #(condition) after body
+;; ^ in postcondition refers to the return value
+
+;; Rust: fn divide(a: f64, b: f64) -> f64 { requires!(b != 0.0); a / b }
+divide(F64 F64) F64
+  #(@F64_1 != 0.0)
+  { ^(@F64_0 / @F64_1) }
+
+;; Postcondition — result is always normalized
+;; Rust: fn normalize(deg: f64) -> f64 { let r = deg % 360.0; ensures!(r >= 0.0 && r < 360.0); r }
+normalizeDegree(F64) F64 {
+  Bool {@F64 < 0.0}
+  ^@Bool (True  @F64 + !DegreesPerCircle)
+         (False @F64.rem(!DegreesPerCircle))
+} #(^@F64 >= 0.0) #(^@F64 < !DegreesPerCircle)
+
+;; Both pre and post
+;; Rust: fn clamp(val: f64, min: f64, max: f64) -> f64 { requires!(min <= max); ... }
+clamp(F64 F64 F64) F64
+  #(@F64_1 <= @F64_2)
+  {
+    Bool_0 {@F64_0 < @F64_1}
+    ^@Bool_0 (True  @F64_1)
+             (False Bool_1 {@F64_0 > @F64_2}
+                    @Bool_1 (True  @F64_2)
+                            (False @F64_0))
+  }
+  #(^@F64 >= @F64_1)
+  #(^@F64 <= @F64_2)
+
+;; Contract on a method
+SignIterator {
+  Index U32
+  Signs Vec(Sign)
+}
+
+SignIterator [
+  advance(~Self)
+    #(@Self.Index < @Self.Signs.len)
+    { ~@Self.Index {@Self.Index + 1} }
+    #(@Self.Index <= @Self.Signs.len)
+
+  current(&Self) Sign
+    #(@Self.Index < @Self.Signs.len)
+    { ^@Self.Signs.get(@Self.Index) }
+]
+
+;; Invariant — contract on struct construction
+;; The # after a struct acts as a construction invariant
+SortedSigns { Inner Vec(Sign) }
+  #(@Self.Inner.isSorted)
+
+;; Every construction of SortedSigns checks the invariant
+
+
+;; ═══════════════════════════════════════════════════
+;; RANGE EXPRESSIONS
+;; ═══════════════════════════════════════════════════
+
+;; Exclusive: start..end (end not included)
+0..12         ;; 0 through 11
+0..!SignCount ;; same, using const
+
+;; Inclusive: start..=end (end included)
+0..=11        ;; 0 through 11
+1..=12        ;; 1 through 12
+
+;; Range in iteration
+signOrdinals() Vec(U32) {
+  Vec(U32) {Vec.new}
+  0..!SignCount [U32 | ~@Vec.push @U32]
+  ^@Vec
+}
+
+;; Range in pattern matching
+decanOfDegree(F64) Decan {
+  U32 {@F64 / !DegreesPerDecan}
+  ^@U32.toDecan
+}
+
+;; Range as a type constraint (see refinement types)
+
+
+;; ═══════════════════════════════════════════════════
+;; TYPE ALIASES
+;; ═══════════════════════════════════════════════════
+
+;; Rust: type ChartResult<T> = Result<T, ChartError>;
+;; Top-level PascalCase PascalCase = alias (no delimiters)
+
+ChartResult Result(NatalChart ChartError)
+SignList Vec(Sign)
+ElementMap Map(Element Vec(Sign))
+
+;; Generic alias
+;; Rust: type AppResult<T> = Result<T, AppError>;
+AppResult{T} Result(T AppError)
+
+;; Usage — alias is transparent
+parseChart(String) ChartResult { ___ }
+
+buildElementMap(SignList) ElementMap {
+  ElementMap {Map.new}
+  @SignList [Sign |
+    Element {@Sign.element}
+    ~@ElementMap.entry(@Element).orDefault.push @Sign
+  ]
+  ^@ElementMap
+}
+
+
+;; ═══════════════════════════════════════════════════
+;; REFINEMENT TYPES / PATTERN TYPES
+;; ═══════════════════════════════════════════════════
+
+;; Rust: type NonZeroU32 = u32 is 1..;
+;; Alias + contract = refinement type
+;; Name BaseType #(constraint)
+
+;; Degree is F64 but always 0..360
+Degree F64 #(@Self >= 0.0) #(@Self < 360.0)
+
+;; NonZero types
+NonZeroU32 U32 #(@Self != 0)
+NonZeroF64 F64 #(@Self != 0.0)
+
+;; Bounded integer
+HouseNumber U32 #(@Self >= 1) #(@Self <= 12)
+SignIndex U32 #(@Self < !SignCount)
+DecanIndex U32 #(@Self < !DecanCount)
+
+;; Refinement using range syntax
+Ordinal U32 #(@Self 0..!SignCount)
+
+;; Refinement with complex constraint
+ValidAspectAngle F64
+  #(@Self >= 0.0)
+  #(@Self < 360.0)
+  #(@Self.rem(30.0) == 0.0)
+
+;; Using refinement types
+signAtDegree(Degree) Sign {
+  SignIndex {@Degree / !DegreesPerSign}
+  ^@SignIndex.toSign
+}
+
+houseRuler(HouseNumber) Sign {
+  SignIndex {@HouseNumber - 1}
+  ^@SignIndex.toSign
+}
+
+
+;; ═══════════════════════════════════════════════════
+;; GENERIC BOUNDS — full syntax reference
+;; ═══════════════════════════════════════════════════
+
+;; Single bound: param and bound together
+first{T Display} (Vec(T)) T { ___ }
+
+;; Multiple bounds: lunar [] list
+sorted{T [Sort Display Clone]} (Vec(T)) Vec(T) { ___ }
+
+;; Two params: interleaved
+convert{A Display B From(A)} (A) B { ___ }
+
+;; Complex where clause: separate constraint block
+;; Rust: fn transform<A, B>(a: A) -> B where A: Display + Clone, B: From<A> + Debug
+transform{A B} {A [Display Clone] B [From(A) Debug]}
+  (A) B { ___ }
+
+;; Lifetime + type bounds
+extract{'a T} {T 'a Display} (&'a Vec(T)) &'a T { ___ }
+
+;; Higher-kinded-ish bound (associated type constraint)
+;; Rust: fn process<I: Iterator<Item = Sign>>(iter: I)
+process{I Iterable {I.Item Sign}} (I) Vec(Element) { ___ }

@@ -1,0 +1,106 @@
+;; lifetimes.aski — Lifetime and borrow scoping examples
+;;
+;; ' prefix marks a lifetime parameter — saturnian time/boundary.
+;; Lifetimes are declared alongside generics in {}.
+;; & = immutable borrow, ~ = mutable borrow.
+
+
+;; ═══════════════════════════════════════════════════
+;; Basic lifetime annotation
+;; ═══════════════════════════════════════════════════
+
+;; Rust: fn longest<'a>(x: &'a str, y: &'a str) -> &'a str
+longest{'a} (&'a String &'a String) &'a String {
+  Bool {@String_0.len > @String_1.len}
+  ^@Bool (True &@String_0) (False &@String_1)
+}
+
+;; Rust: fn first_element<'a>(list: &'a Vec<Sign>) -> &'a Sign
+firstElement{'a} (&'a Vec(Sign)) &'a Sign {
+  ^&@Vec.first
+}
+
+
+;; ═══════════════════════════════════════════════════
+;; Lifetimes in structs
+;; ═══════════════════════════════════════════════════
+
+;; Rust: struct Excerpt<'a> { text: &'a str, page: u32 }
+Excerpt{'a} { Text &'a String
+              Page U32 }
+
+;; Rust: struct ChartView<'a> { chart: &'a NatalChart, focus: Sign }
+ChartView{'a} { Chart &'a NatalChart
+                Focus Sign }
+
+;; Methods on a borrowed struct
+ChartView [
+  sunElement{'a} (&'a Self) &'a Element {
+    ^&@Self.Chart.SunSign.element
+  }
+
+  describe(&Self) String {
+    ^"$(@Self.Focus) in $(@Self.Chart.SunSign)"
+  }
+]
+
+
+;; ═══════════════════════════════════════════════════
+;; Multiple lifetimes
+;; ═══════════════════════════════════════════════════
+
+;; Rust: struct Bridge<'a, 'b> { source: &'a str, target: &'b str }
+Bridge{'a 'b} { Source &'a String
+                Target &'b String }
+
+;; Rust: fn compare_charts<'a, 'b>(a: &'a NatalChart, b: &'b NatalChart) -> Aspect
+compareCharts{'a 'b} (&'a NatalChart &'b NatalChart) Aspect {
+  Sign_0 {&@NatalChart_0.SunSign}
+  Sign_1 {&@NatalChart_1.SunSign}
+  ^@Sign_0.aspectTo @Sign_1
+}
+
+
+;; ═══════════════════════════════════════════════════
+;; Lifetime bounds — 'a outlives 'b
+;; ═══════════════════════════════════════════════════
+
+;; Rust: fn reborrow<'a, 'b: 'a>(long: &'b str) -> &'a str
+;; The where-clause form: second {} constrains lifetimes
+reborrow{'a 'b} {'b 'a} (&'b String) &'a String {
+  ^&@String
+}
+
+;; Lifetime + type param
+findInChart{'a T} {T 'a Display} (&'a NatalChart T) &'a String {
+  ___
+}
+
+
+;; ═══════════════════════════════════════════════════
+;; Mutable borrows with lifetimes
+;; ═══════════════════════════════════════════════════
+
+;; Rust: fn update<'a>(chart: &'a mut NatalChart, new_sun: Sign)
+update{'a} (~'a NatalChart Sign) {
+  ~@NatalChart.SunSign {@Sign}
+}
+
+;; Mutable iterator
+advanceAll{'a} (~'a Vec(Transit)) {
+  ~@Vec [~Transit | ~@Transit.advance]
+}
+
+
+;; ═══════════════════════════════════════════════════
+;; 'static lifetime
+;; ═══════════════════════════════════════════════════
+
+;; 'static is a special lifetime — the value lives forever
+;; Rust: fn name() -> &'static str
+zodiacName(Sign) &'static String {
+  ^@Sign (Aries "Aries") (Taurus "Taurus") (Gemini "Gemini")
+         (Cancer "Cancer") (Leo "Leo") (Virgo "Virgo")
+         (Libra "Libra") (Scorpio "Scorpio") (Sagittarius "Sagittarius")
+         (Capricorn "Capricorn") (Aquarius "Aquarius") (Pisces "Pisces")
+}

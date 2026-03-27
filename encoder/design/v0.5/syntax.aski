@@ -1,0 +1,800 @@
+;; Aski v0.5 — syntax proposal
+;;
+;; DESIGN PRINCIPLE: Highest signal-to-noise ratio for both humans and LLMs.
+;; Every syntax decision optimizes for maximum meaning per character.
+;; No keywords, no redundancy, no ambiguity — every symbol carries meaning.
+;;
+;; Examples: examples/closures.aski, examples/lifetimes.aski,
+;;           examples/control-flow.aski, examples/modules.aski,
+;;           examples/advanced-traits.aski, examples/const-contracts.aski,
+;;           examples/complete.aski
+;;
+;; Three delimiters, three planets, context-dependent meaning.
+;;
+;; Glyph   Planet    Quality      Type-level form
+;; ()      Sol       Identity     Domain/Enum — what it IS
+;; []      Luna      Reflection   Methods/Behavior — how it changes
+;; {}      Saturn    Structure    Struct — the skeleton that holds it
+;;
+;; The same delimiters recur in every context with the same
+;; planetary quality but context-appropriate meaning.
+;;
+;; Symbols (v0 — unchanged):
+;; .       Namespace/method access
+;; @       Instance reference prefix
+;; _N      Zero-indexed suffix for disambiguation
+;; $       Type-as-string interpolation (sugar for .into_string)
+;; ^       Mandatory return prefix
+;; ;;      Comment
+;; &       Borrow (immutable)
+;;
+;; Named delimiters (v0 — unchanged):
+;; Name(...)    Parameterized type instantiation (no space before paren)
+;; Name{params} Generic type declaration (binds type params)
+;;
+;; Casing (v0 — unchanged):
+;; PascalCase = domain/type level
+;; camelCase  = method level
+;;
+;; Space significance (v0 — unchanged):
+;; Name (...) with space    = domain declaration
+;; Name(...)  without space = named delimiter (instantiation)
+
+
+;; ===============================================================
+;; v0 RECAP — Domain, Struct, Trait, Impl, Function, Generics
+;; (see v0-syntax.aski for full treatment — not repeated here)
+;; ===============================================================
+
+;; Domain:      Sign (Aries Taurus ...)
+;; Struct:      Point { X F64 Y F64 }
+;; Trait:       Sortable ([compare(Self Self) Ordering])
+;; Impl:        Sortable [U32 [compare(Self Self) Ordering { ___ }]]
+;; Inherent:    Point [distance(&Self Point) F64 { ___ }]
+;; Function:    add(U32 U32) U32 { ^(@U32_0 + @U32_1) }
+;; Generic:     Vec{T} { ___ }
+;; Instantiate: Vec(String)
+;; Binding:     Result {compute @Input}
+;; Return:      ^@Result
+
+
+;; ===============================================================
+;; v0.5 NEW SYMBOLS
+;; ===============================================================
+;;
+;; Symbol  Meaning           Planet   Justification
+;; ---------------------------------------------------------------
+;; ~       Mutable borrow    Luna     ~ is oscillation/change (lunar)
+;; '       Lifetime prefix   Saturn   duration/boundary (saturnian time)
+;; ?       Error propagate   (none)   kept from Rust — one char, universal
+;; ..      Range exclusive   (none)   kept from Rust — minimal, clear
+;; ..=     Range inclusive   (none)   kept from Rust — one char addition
+;; >       Yield (partial ^) (none)   > gives forward without ending (^ ends)
+;; |       Closure input sep Luna     thin boundary between capture and body
+;; !       Const prefix      Sol      fixed, always-true (solar directness)
+;; #       Contract prefix   Saturn   law/constraint (saturnian boundary)
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 1. CLOSURES
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; A closure is an anonymous function. It captures from environment.
+;; Lunar [] because closures are behavioral — they act, they reflect.
+;; Inside []: inputs before |, body after |.
+;;
+;; Syntax:  [inputs | body]
+;;
+;; The | separates the parameter list from the body, just as a
+;; function's () separates inputs from the body {}. But closures
+;; live inside lunar delimiters — they ARE behavior, not declarations.
+;;
+;; Rust equivalent: |x: u32, y: u32| x + y
+
+;; Zero inputs — just a body
+[| ^42]
+
+;; One input
+[U32 | ^(@U32 * 2)]
+
+;; Two inputs
+[U32 U32 | ^(@U32_0 + @U32_1)]
+
+;; Closure capturing environment
+process(Vec(Sign)) Vec(Element) {
+  ^@Vec.map [Sign | ^@Sign.element]
+}
+
+;; Closure as function parameter — the closure type is a trait bound
+filter{T} (Vec(T) [T | Bool]) Vec(T) { ___ }
+
+;; Multi-line closure
+sort_by(Vec(Sign)) Vec(Sign) {
+  ^@Vec.sort [Sign Sign |
+    Ordering {@Sign_0.compare @Sign_1}
+    ^@Ordering
+  ]
+}
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 2. LIFETIMES / BORROW SCOPING
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; Lifetimes annotate how long a borrow lives. Saturn rules time,
+;; duration, and boundaries. The ' prefix marks a lifetime parameter
+;; — it is always a saturnian constraint on temporal scope.
+;;
+;; Lifetimes are declared in {} alongside generic type params.
+;; They are structural boundaries, so they belong in the saturnian
+;; delimiter that already binds generics.
+;;
+;; Rust equivalent: fn longest<'a>(x: &'a str, y: &'a str) -> &'a str
+
+;; Lifetime in a function — 'a is a duration parameter
+longest{'a} (&'a String &'a String) &'a String {
+  Bool {@String_0.len > @String_1.len}
+  ^@Bool (True &@String_0) (False &@String_1)
+}
+
+;; Lifetime in a struct — the struct borrows, doesn't own
+Excerpt{'a} { Text &'a String
+              Page U32 }
+
+;; Multiple lifetimes
+Bridge{'a 'b} { Source &'a String
+                Target &'b String }
+
+;; Lifetime bounds — 'a outlives 'b
+;; Same position as type bounds in generic declarations
+transform{'a 'b {'a 'b}} (&'a String &'b String) &'a String { ___ }
+;; {params {bounds}} — the inner {} constrains lifetimes
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 3. YIELD / GENERATORS
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; A generator is a function that produces values incrementally.
+;; ^ returns and terminates. > yields and continues.
+;; > is "give forward" — a partial return. The arrow points
+;; onward, not upward. The function keeps going.
+;;
+;; A generator function returns an Iterator. The return type uses
+;; the Iterator domain instantiated with the yield type.
+;;
+;; Rust equivalent: gen fn fibonacci() -> impl Iterator<Item = u64>
+
+;; Generator — yields values, body eventually ends
+fibonacci() Iterator(U64) {
+  U64_0 {0}
+  U64_1 {1}
+  >@U64_0
+  >@U64_1
+  [|
+    U64_2 {@U64_0 + @U64_1}
+    >@U64_2
+    U64_0 {@U64_1}
+    U64_1 {@U64_2}
+  ]
+}
+
+;; Generator over a domain
+sign_elements() Iterator(Element) {
+  Sign.all [Sign | >@Sign.element]
+}
+
+;; Collecting a generator
+all_elements() Vec(Element) {
+  ^@sign_elements.collect
+}
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 4. ERROR PROPAGATION
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; ? propagates errors — kept from Rust. It is one character,
+;; universally understood, and there is no delimiter-based form
+;; that would be shorter or clearer. Pragmatism over purity.
+;;
+;; Result{T E} (Ok(T) Err(E)) is already defined in v0.
+;;
+;; Rust equivalent: let value = fallible_operation()?;
+
+parse_chart(String) Result(NatalChart ParseError) {
+  Sign    {@String.parse_sign?}
+  Element {@Sign.element}
+  ^Ok(NatalChart(@Sign @Element))
+}
+
+;; ? on the last expression — propagate or return
+validate_and_parse(String) Result(Sign ParseError) {
+  ^@String.parse_sign?
+}
+
+;; Chained ?
+build_world(String String) Result(World Error) {
+  Agent {@String_0.parse_agent?}
+  Store {@String_1.parse_store?}
+  ^Ok(World(@Agent @Store))
+}
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 5. LOOPS — for, while, loop, break, continue
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; Iteration is lunar — reflecting through each element.
+;; Repetition is also lunar — the cycle of change.
+;;
+;; FOR LOOP: Collection [process @Item]
+;; The lunar [] reflects over each item. This was drafted in v0.
+;;
+;; LOOP (infinite): [] with no input binds = loop body
+;; Body executes repeatedly until ^break.
+;;
+;; WHILE: [condition | body] where condition is checked each cycle.
+;; Same as closure syntax — the condition is the "input" to each iteration.
+;;
+;; BREAK: ^[] — return from the loop (^ exits, [] is the loop)
+;; BREAK WITH VALUE: ^[Value] — break returning a value
+;; CONTINUE: >[] — yield to next iteration (> continues, [] is the loop)
+;;
+;; LABELS: 'name prefixes a loop for nested break/continue
+;; ^['name] breaks the named loop. >['name] continues it.
+;;
+;; Rust equivalents:
+;;   for item in list { ... }      =>  @List [process @Item]
+;;   loop { ... }                  =>  [| ... ]
+;;   while cond { ... }            =>  [Bool | ... ] (re-evaluated)
+;;   break                         =>  ^[]
+;;   break value                   =>  ^[Value]
+;;   continue                      =>  >[]
+;;   'outer: loop { ... }          =>  'outer [| ... ]
+;;   break 'outer                  =>  ^['outer]
+
+;; For — reflect over a collection
+count_fire_signs(Vec(Sign)) U32 {
+  U32 {0}
+  @Vec [Sign |
+    @Sign.element (Fire  U32 {@U32 + 1})
+                  (Earth >[])(Air >[])(Water >[])
+  ]
+  ^@U32
+}
+
+;; Loop — infinite until break
+find_first_cardinal(Iterator(Sign)) Option(Sign) {
+  'search [@Iterator.next |
+    @Option (Some(@Sign)
+      @Sign.modality (Cardinal ^['search @Sign])
+                     (Fixed   >['search])
+                     (Mutable >['search])
+    ) (None ^['search None])
+  ]
+}
+
+;; While — conditional loop
+;; The expression before | is re-evaluated each iteration
+accumulate(Iterator(U32)) U32 {
+  U32 {0}
+  [@Iterator.has_next |
+    U32 {@U32 + @Iterator.next}
+  ]
+  ^@U32
+}
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 6. PATTERN MATCHING
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; Pattern matching asks "which variant IS this?" — a solar question.
+;; The instance is followed by () containing variant arms.
+;; Each arm: (Variant body) or (Variant(binding) body).
+;;
+;; Solar () because identity is being interrogated.
+;; The match target precedes the () — no keyword needed.
+;;
+;; Destructuring: variant arms can bind inner values.
+;; Struct destructuring uses {} inside the arm.
+;;
+;; Rust equivalent: match value { Variant => ..., ... }
+
+;; Match on a domain
+describe_element(Element) String {
+  ^@Element (Fire    "passionate")
+            (Earth   "grounded")
+            (Air     "intellectual")
+            (Water   "intuitive")
+}
+
+;; Match with binding — destructure the variant's inner value
+unwrap_or_default(Option(Sign)) Sign {
+  ^@Option (Some(@Sign) @Sign)
+           (None        Aries)
+}
+
+;; Match on nested domain
+classify_sign(Sign) String {
+  Element {@Sign.element}
+  ^@Element (Fire  @Sign.modality (Cardinal "initiator")
+                                  (Fixed    "sustainer")
+                                  (Mutable  "transformer"))
+            (Earth "builder")
+            (Air   "thinker")
+            (Water "feeler")
+}
+
+;; Struct destructuring in match
+process_result(Result(NatalChart Error)) String {
+  ^@Result (Ok({SunSign MoonSign})
+              "$SunSign sun, $MoonSign moon")
+           (Err(@Error) @Error.message)
+}
+
+;; Exhaustiveness is enforced. No wildcard — all variants must appear.
+;; This is intentional: aski is for domain logic where every case matters.
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 7. CONST EVALUATION
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; Constants are solar — fixed, direct, always-true. Sol is the
+;; planet that never retrogrades. ! prefix = "this is absolute."
+;; The ! reads as assertion/fixity.
+;;
+;; !Name Type {value} — a constant binding.
+;; The {} is saturnian structure as always, but ! fixes it at
+;; compile time. No runtime evaluation.
+;;
+;; Rust equivalent: const MAX_SIGNS: u32 = 12;
+
+!MaxSigns U32 {12}
+!MaxDecans U32 {36}
+!Pi F64 {3.14159265358979}
+!DegreesPerSign F64 {30.0}
+
+;; Const function — ! on a function means it can be const-evaluated
+!degreesInSigns(U32) F64 { ^(@U32.to_f64 * !DegreesPerSign) }
+
+;; Const generic — compile-time parameter
+!Array{N T} { ___ }
+
+;; Const in struct context
+NatalChart {
+  !MaxPlanets U32 {10}
+  Placements Vec(Placement)
+}
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 8. CONTRACTS (requires / ensures)
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; Contracts are saturnian — they are laws, boundaries, constraints.
+;; # prefix = "this must hold." A structural law on the function.
+;;
+;; #( condition ) before the body = precondition (requires)
+;; #( condition ) after ^ = postcondition (ensures)
+;;
+;; Position determines semantics:
+;;   Before body {} = checked on entry (requires)
+;;   After body {}  = checked on exit (ensures)
+;;
+;; Rust equivalent: #[requires(x > 0)] / #[ensures(ret > 0)]
+
+;; Precondition — # before body
+divide(F64 F64) F64
+  #(@F64_1 != 0.0)
+  { ^(@F64_0 / @F64_1) }
+
+;; Postcondition — # after body
+normalize(F64) F64 {
+  ^(@F64 / @F64.abs)
+} #(^@F64.abs == 1.0)
+
+;; Both pre and post
+clamp(F64 F64 F64) F64
+  #(@F64_0 <= @F64_1)
+  {
+    Bool_0 {@F64_2 < @F64_0}
+    Bool_1 {@F64_2 > @F64_1}
+    ^@Bool_0 (True @F64_0) (False
+      @Bool_1 (True @F64_1) (False @F64_2))
+  } #(^@F64 >= @F64_0) #(^@F64 <= @F64_1)
+
+;; Contracts on methods
+Degree [
+  normalize(&Self) Self
+    #(&@Self.value >= 0.0)
+    { ^Degree(@Self.value.rem(360.0)) }
+    #(^@Self.value >= 0.0)
+    #(^@Self.value < 360.0)
+]
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 9. RANGE EXPRESSIONS
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; Kept from Rust — .. and ..= are minimal and clear.
+;; No delimiter-based form would be shorter.
+;;
+;; Rust equivalent: 0..12, 0..=11
+
+;; Exclusive range: start..end
+0..12              ;; 0 through 11
+
+;; Inclusive range: start..=end
+0..=11             ;; 0 through 11
+
+;; In iteration
+0..12 [U32 | >@U32.to_sign]
+
+;; Range as type bound (see refinement types below)
+;; Degree holds 0..360
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 10. ASSOCIATED TYPES IN TRAITS
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; A trait declares a type that impls must provide.
+;; Inside the solar () trait envelope, a PascalCase name alone
+;; (no method signature) declares an associated type.
+;; It is a type — solar identity — so it's just a name.
+;;
+;; Rust equivalent: trait Iterator { type Item; fn next(...) -> Option<Self::Item>; }
+
+;; Associated type — bare PascalCase name in the trait body
+Iterable ([Item
+           next(~Self) Option(Item)])
+
+;; Impl provides the concrete type
+Iterable [SignIterator [Item Sign
+                        next(~Self) Option(Sign) { ___ }]]
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 11. ASSOCIATED CONSTANTS IN TRAITS
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; ! prefix in a trait declaration = associated constant.
+;; Impls provide the value.
+;;
+;; Rust equivalent: trait Limit { const MAX: usize; }
+
+Bounded ([!Max U32
+          !Min U32
+          clamp(Self) Self])
+
+Bounded [Degree [!Max U32 {360}
+                 !Min U32 {0}
+                 clamp(Self) Self { ___ }]]
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 12. GATs (Generic Associated Types)
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; An associated type that itself takes generic or lifetime params.
+;; The associated type name is followed by {params} — same generic
+;; declaration syntax used everywhere.
+;;
+;; Rust equivalent:
+;;   trait Lending { type Item<'a> where Self: 'a; }
+
+Lending ([Item{'a}
+          borrow{'a} (&'a Self) Item('a)])
+
+Lending [ChartStore [Item{'a} &'a NatalChart
+                     borrow{'a} (&'a Self) &'a NatalChart { ___ }]]
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 13. BLANKET IMPLS
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; A trait impl where the type is a generic parameter.
+;; The impl target is {T Bounds} — a generic in the type position.
+;; Same syntax as generic functions: the {} declares the param and
+;; its bounds, then the body uses it.
+;;
+;; Rust equivalent: impl<T: Display> ToString for T { ... }
+
+;; Blanket impl — any type with Display gets Printable
+Printable [{T Display} [print(&Self) { ^@Self.display.write }]]
+
+;; Blanket with multiple bounds
+Describable [{T [Display Sortable]} [describe(&Self) String { ___ }]]
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 14. MODULE SYSTEM / VISIBILITY
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; A module is a bounded world — saturnian {}.
+;; The module header declares what the boundary exposes.
+;;
+;; Module declaration: ModuleName { contents }
+;; Visibility: items inside {} are private by default.
+;; Exposed items are listed in a solar () at the module level —
+;; the module's identity, what it IS to the outside world.
+;;
+;; Module (exposed items) { private contents }
+;;
+;; Rust equivalent:
+;;   mod chart { pub fn parse() -> ... { ... } }
+
+;; Module with explicit exports
+Chart (parse validate NatalChart Element) {
+  ;; Everything here is internal unless listed in ()
+
+  NatalChart { SunSign Sign
+               MoonSign Sign
+               Rising Sign }
+
+  Element (Fire Earth Air Water)
+
+  parse(String) Result(NatalChart ParseError) { ___ }
+
+  validate(&NatalChart) Bool { ___ }
+
+  ;; Not in () — private helper
+  normalize_degree(F64) F64 { ___ }
+}
+
+;; Accessing module items — dot namespace
+Chart.parse
+Chart.NatalChart
+Chart.Element
+
+;; Nested modules
+Astrology (Chart Aspect Transit) {
+  Chart (NatalChart parse) { ___ }
+  Aspect (Conjunction Opposition Trine) { ___ }
+  Transit (calculate) { ___ }
+}
+
+;; Using module items
+Astrology.Chart.parse
+Astrology.Aspect.Conjunction
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 15. SUPERTRAITS
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; A trait that requires other traits — solar identity depending
+;; on other solar identities. The supertrait list goes in the
+;; trait's solar envelope before the lunar methods.
+;;
+;; TraitName (Supertrait Supertrait [method signatures])
+;;
+;; The supertraits are solar — identity requirements.
+;; The methods are lunar — behavioral requirements.
+;; Both live in the solar envelope because the trait IS all of this.
+;;
+;; Rust equivalent: trait Printable: Display + Debug { ... }
+
+;; Single supertrait
+Printable (Display [print(&Self)])
+
+;; Multiple supertraits
+Describable (Display Debug [describe(&Self) String])
+
+;; Supertrait with no additional methods — just composition
+Renderable (Display Debug Printable [])
+
+;; Deep chain
+Chartable (Describable Sortable [chart(&Self) NatalChart])
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 16. MUTABLE REFERENCES
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; Mutability is lunar — change, oscillation, transformation.
+;; ~ prefix on a borrow = mutable borrow.
+;; & is immutable borrow (v0). ~ is mutable borrow (v0.5).
+;;
+;; ~ reads as "oscillation" — the value can change.
+;; Visually distinct from & — no confusion.
+;;
+;; Rust equivalent: &mut self, &mut T
+
+;; Mutable self
+Vec(Sign) [push(~Self Sign) { ___ }
+           pop(~Self) Option(Sign) { ___ }]
+
+;; Mutable parameter
+swap(~Sign ~Sign) {
+  Sign {@Sign_0}
+  ~@Sign_0 {@Sign_1}
+  ~@Sign_1 {@Sign}
+}
+
+;; Mutable borrow in struct
+Editor{'a} { Buffer ~'a String
+             Cursor U32 }
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 17. DEFAULT TRAIT METHOD IMPLEMENTATIONS
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; A trait method with a body in the trait declaration = default impl.
+;; The distinction is structural: signature only vs signature + body.
+;; No new syntax needed — the presence of {} IS the default.
+;;
+;; Rust equivalent: trait Greetable { fn greet(&self) -> String { "hello".into() } }
+
+;; Methods without {} = required (must be implemented)
+;; Methods with {} = provided (can be overridden)
+Displayable ([
+  ;; Required — no body
+  name(&Self) String
+
+  ;; Provided — has default body
+  display(&Self) String { ^@Self.name }
+
+  ;; Provided — uses other methods
+  debug(&Self) String { ^"[$(@Self.name)]" }
+])
+
+;; Impl can override defaults or just implement required
+Displayable [Sign [name(&Self) String { ^@Self.to_string }]]
+;; display and debug use their defaults
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 18. TYPE ALIASES
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; A type alias is a solar identity — "this name IS that type."
+;; An alias has no variants, no struct body — just equivalence.
+;; Name = Type — the simplest possible form.
+;;
+;; No new symbol needed. A PascalCase name followed by another
+;; PascalCase name (no delimiters) at the top level = alias.
+;; Context: not inside {} (would be struct field), not inside ()
+;; (would be variant). Top-level Name Name = alias.
+;;
+;; Rust equivalent: type Result<T> = std::result::Result<T, MyError>;
+
+;; Simple alias
+ChartResult Result(NatalChart ChartError)
+
+;; Generic alias — the alias can have generic params
+AppResult{T} Result(T AppError)
+
+;; Domain-specific alias
+SignList Vec(Sign)
+ElementMap Map(Element Vec(Sign))
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 19. PATTERN TYPES / REFINEMENT TYPES
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; A refinement type constrains a base type with a contract.
+;; Name = BaseType + constraint. The constraint is saturnian (#).
+;;
+;; Name BaseType #(constraint)
+;;
+;; The # contract is reused from section 8. A refinement type
+;; is a type alias with a built-in precondition.
+;;
+;; Rust equivalent: type NonZeroU32 = u32 is 1..;
+
+;; Refinement — base type + constraint
+Degree F64 #(@Self >= 0.0) #(@Self < 360.0)
+
+;; NonZero
+NonZeroU32 U32 #(@Self != 0)
+
+;; Bounded range
+HouseNumber U32 #(@Self >= 1) #(@Self <= 12)
+
+;; Using range syntax
+SignIndex U32 #(@Self 0..12)
+
+;; Refinement types are checked at construction time.
+;; The constraint becomes a precondition on every constructor.
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 20. GENERIC BOUNDS SYNTAX
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; Generic bounds use the same {} declaration as v0 but with
+;; clearer separation for complex where clauses.
+;;
+;; Simple: name{T Bound} — param and bound together
+;; Multiple bounds: name{T [Bound1 Bound2]} — lunar list
+;; Multiple params: name{A BoundA B BoundB} — interleaved
+;; Complex where: name{A B} {A [Bound1 Bound2] B BoundB} — separate block
+;;
+;; The second {} is a "where block" — saturnian structure
+;; constraining the params declared in the first {}.
+;;
+;; Rust equivalent:
+;;   fn convert<A: Display, B: From<A>>(a: A) -> B where B: Debug
+
+;; Simple — single bound
+first{T Display} (Vec(T)) T { ___ }
+
+;; Multiple bounds on one param — lunar capability list
+sorted{T [Sort Display Clone]} (Vec(T)) Vec(T) { ___ }
+
+;; Two params, simple bounds — interleaved
+convert{A Display B From(A)} (A) B { ___ }
+
+;; Complex where clause — separate constraint block
+transform{A B} {A [Display Clone] B [From(A) Debug]} (A) B { ___ }
+
+;; Lifetime + type bounds in where clause
+extract{'a T} {T 'a Display} (&'a Vec(T)) &'a T { ___ }
+
+;; Trait with generic bounds
+Convertible{Target} ([convert(&Self) Target])
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; ELIMINATED (carried forward from v0 + v0.5 additions)
+;; ═══════════════════════════════════════════════════════════════
+
+;; Visibility keywords  — module () export list replaces pub/pub(crate)
+;; async/await          — everything is async by default
+;; unsafe               — not needed yet
+;; extern               — not needed yet
+;; Arbitrary names      — deterministic: @Type or @Type_N
+;; Newtype/tuple        — eliminated; even Age has a unit, so it's a struct
+;; let keyword          — replaced by Type {expr} binding
+;; return keyword       — ^ prefix
+;; if/else keyword      — Bool domain match (pattern matching)
+;; Commas               — no separators; whitespace only
+;; for/while/loop kw    — lunar [] iteration forms
+;; break/continue kw    — ^[] and >[] (exit/yield loop)
+;; match keyword        — @Instance (Variant body) pattern matching
+;; const keyword        — ! prefix
+;; yield keyword        — > prefix
+;; fn keyword           — function is name(inputs) ReturnType { body }
+;; mod keyword          — ModuleName (exports) { contents }
+;; pub keyword          — presence in module () export list
+;; where keyword        — second {} block after generic params
+;; type keyword         — top-level PascalCase alias
+;; mut keyword          — ~ prefix for mutable borrows
+;; impl keyword         — TraitName [Type [methods]] (v0)
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; COMPLETE SYMBOL TABLE (v0.5)
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; ()     Sol       Domain, trait envelope, match arms, module exports,
+;;                  named instantiation Name(...), composition (| |)
+;; []     Luna      Methods, impls, closures [x | body], loops,
+;;                  capability bounds, break ^[], continue >[]
+;; {}     Saturn    Struct, binding Type {expr}, function body,
+;;                  generic params Name{T}, where clause, module body
+;; .      access    Namespace, method, field
+;; @      instance  Reference to a value: @Type, @Type_N
+;; _N     ordinal   Disambiguation suffix (zero-indexed)
+;; $      interp    Type-as-string: $X = X.into_string
+;; ^      return    Mandatory return prefix (exits function)
+;; >      yield     Partial return (generator yield, does not exit)
+;; &      borrow    Immutable borrow
+;; ~      mut       Mutable borrow (lunar oscillation)
+;; '      lifetime  Duration parameter (saturnian time)
+;; ?      propagate Error propagation on Result
+;; ..     range     Exclusive range
+;; ..=    range     Inclusive range
+;; !      const     Compile-time fixity (solar directness)
+;; #      contract  Pre/post condition (saturnian law)
+;; |      separator Closure input/body boundary
+;; ;;     comment   Line comment
+;; ___    stub      Placeholder for unwritten body

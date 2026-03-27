@@ -1,0 +1,1 @@
+chumsky::combinator::Map<Then<impl chumsky::Parser<Token, Token, Error = chumsky::error::Simple<Token>> + Clone, impl chumsky::Parser<Token, Token, Error = chumsky::error::Simple<Token>> + Clone>, fn((Token, Token)) -> Token, (Token, Token)>

@@ -1,0 +1,1 @@
+{"rustc":7834492548024605293,"features":"","declared_features":"","target":0,"profile":0,"path":0,"deps":[[12342625211971519969,"build_script_build",false,3508652961503395350]],"local":[{"RerunIfChanged":{"output":"debug/build/fast2s-c587de87fdd32e6c/output","paths":["build.rs","src/t2s.txt"]}}],"rustflags":[],"config":0,"compile_kind":0}

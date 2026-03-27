@@ -1,0 +1,1 @@
+chumsky::combinator::Map<Then<impl chumsky::Parser<Token, (), Error = chumsky::error::Simple<Token>> + Clone, impl chumsky::Parser<Token, ast::MethodDef, Error = chumsky::error::Simple<Token>> + Clone>, fn(((), ast::MethodDef)) -> ast::MethodDef, ((), ast::MethodDef)>

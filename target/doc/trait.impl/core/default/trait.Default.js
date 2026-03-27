@@ -1,0 +1,9 @@
+(function() {
+    const implementors = Object.fromEntries([["cozo",[["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/nightly/core/default/trait.Default.html\" title=\"trait core::default::Default\">Default</a> for <a class=\"enum\" href=\"cozo/enum.DbInstance.html\" title=\"enum cozo::DbInstance\">DbInstance</a>",0],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/nightly/core/default/trait.Default.html\" title=\"trait core::default::Default\">Default</a> for <a class=\"struct\" href=\"cozo/struct.MemStorage.html\" title=\"struct cozo::MemStorage\">MemStorage</a>",0],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/nightly/core/default/trait.Default.html\" title=\"trait core::default::Default\">Default</a> for <a class=\"struct\" href=\"cozo/struct.NamedRows.html\" title=\"struct cozo::NamedRows\">NamedRows</a>",0],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/nightly/core/default/trait.Default.html\" title=\"trait core::default::Default\">Default</a> for <a class=\"struct\" href=\"cozo/struct.Poison.html\" title=\"struct cozo::Poison\">Poison</a>",0],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/nightly/core/default/trait.Default.html\" title=\"trait core::default::Default\">Default</a> for <a class=\"struct\" href=\"cozo/struct.RegularTempStore.html\" title=\"struct cozo::RegularTempStore\">RegularTempStore</a>",0],["impl <a class=\"trait\" href=\"https://doc.rust-lang.org/nightly/core/default/trait.Default.html\" title=\"trait core::default::Default\">Default</a> for <a class=\"struct\" href=\"cozo/struct.SourceSpan.html\" title=\"struct cozo::SourceSpan\">SourceSpan</a>",0]]]]);
+    if (window.register_implementors) {
+        window.register_implementors(implementors);
+    } else {
+        window.pending_implementors = implementors;
+    }
+})()
+//{"start":59,"fragment_lengths":[1603]}

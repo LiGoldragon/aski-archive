@@ -1,0 +1,1 @@
+chumsky::combinator::Map<Then<impl chumsky::Parser<Token, (), Error = chumsky::error::Simple<Token>> + Clone, Repeated<impl chumsky::Parser<Token, std::string::String, Error = chumsky::error::Simple<Token>> + Clone>>, fn(((), std::vec::Vec<std::string::String>)) -> std::vec::Vec<std::string::String>, ((), std::vec::Vec<std::string::String>)>
