@@ -26,9 +26,9 @@ Iterable ([
 Iterable [SignIterator [
   Item Sign
   next(~Self) Option(Sign) {
-    Bool {@Self.index < 12}
-    ^@Bool (True  U32 {@Self.index}
-                  ~@Self.index {@U32 + 1}
+    Bool.new(@Self.index < 12)
+    ^@Bool (True  U32.new(@Self.index)
+                  ~@Self.index.new([@U32 + 1])
                   Some(@U32.toSign))
            (False None)
   }
@@ -59,8 +59,8 @@ Bounded [Degree [
   !Max U32 {360}
   !Min U32 {0}
   clamp(&Self) Self {
-    Bool_0 {@Self.value > !Max.toF64}
-    Bool_1 {@Self.value < !Min.toF64}
+    Bool_0.new(@Self.value > !Max.toF64)
+    Bool_1.new(@Self.value < !Min.toF64)
     ^@Bool_0 (True  Degree(!Max.toF64))
              (False @Bool_1 (True  Degree(!Min.toF64))
                             (False @Self))
@@ -128,7 +128,7 @@ Describable [{T [Display Debug]} [
 SignCollection ([allElements(&Self) Vec(Element)])
 SignCollection [{I Iterable {I.Item Sign}} [
   allElements(&Self) Vec(Element) {
-    Vec(Element) {Vec.new}
+    Vec(Element).new(Vec.new)
     @Self [Sign | ~@Vec.push @Sign.element]
     ^@Vec
   }

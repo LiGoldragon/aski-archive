@@ -51,7 +51,7 @@ Chart (NatalChart Chartable parse validate) {
   }
 
   validate(&NatalChart) Result(Bool ValidationError) {
-    Bool_0 {@NatalChart.SunSign != @NatalChart.MoonSign}
+    Bool_0.new(@NatalChart.SunSign != @NatalChart.MoonSign)
     ;; basic validity check
     ^@Bool_0 (True  Ok(True))
              (False Err(ValidationError.duplicate))
@@ -89,8 +89,8 @@ Astrology (Chart Aspect Transit) {
     Sextile
 
     calculate(Sign Sign) Aspect {
-      U32 {@Sign_0.ordinal - @Sign_1.ordinal}
-      Degree {U32.abs.rem(12)}
+      U32.new([@Sign_0.ordinal - @Sign_1.ordinal])
+      Degree.new(U32.abs.rem(12))
       ^@Degree (0 Conjunction) (6 Opposition) (4 Trine)
                (3 Square) (2 Sextile)
     }
@@ -151,17 +151,17 @@ ChartOps (NatalChart dominantElement compatibility) {
   }
 
   dominantElement(&NatalChart) Element {
-    Element_0 {@NatalChart.SunSign.element}
-    Element_1 {@NatalChart.MoonSign.element}
-    Element_2 {@NatalChart.Rising.element}
+    Element_0.new(@NatalChart.SunSign.element)
+    Element_1.new(@NatalChart.MoonSign.element)
+    Element_2.new(@NatalChart.Rising.element)
     ;; Most common element among sun/moon/rising
     ^@Element_0 == @Element_1 (True @Element_0)
                                (False @Element_2)
   }
 
   compatibility(&NatalChart &NatalChart) U32 {
-    Element_0 {dominantElement &@NatalChart_0}
-    Element_1 {dominantElement &@NatalChart_1}
+    Element_0.new(dominantElement &@NatalChart_0)
+    Element_1.new(dominantElement &@NatalChart_1)
     ^@Element_0 == @Element_1
       (True  10)
       (False @Element_0.compatible @Element_1

@@ -11,7 +11,7 @@
 
 ;; Rust: fn longest<'a>(x: &'a str, y: &'a str) -> &'a str
 longest{'a} (&'a String &'a String) &'a String {
-  Bool {@String_0.len > @String_1.len}
+  Bool.new(@String_0.len > @String_1.len)
   ^@Bool (True &@String_0) (False &@String_1)
 }
 
@@ -55,8 +55,8 @@ Bridge{'a 'b} { Source &'a String
 
 ;; Rust: fn compare_charts<'a, 'b>(a: &'a NatalChart, b: &'b NatalChart) -> Aspect
 compareCharts{'a 'b} (&'a NatalChart &'b NatalChart) Aspect {
-  Sign_0 {&@NatalChart_0.SunSign}
-  Sign_1 {&@NatalChart_1.SunSign}
+  Sign_0.new(&@NatalChart_0.SunSign)
+  Sign_1.new(&@NatalChart_1.SunSign)
   ^@Sign_0.aspectTo @Sign_1
 }
 
@@ -83,7 +83,7 @@ findInChart{'a T} {T 'a Display} (&'a NatalChart T) &'a String {
 
 ;; Rust: fn update<'a>(chart: &'a mut NatalChart, new_sun: Sign)
 update{'a} (~'a NatalChart Sign) {
-  ~@NatalChart.SunSign {@Sign}
+  ~@NatalChart.SunSign.new(@Sign)
 }
 
 ;; Mutable iterator

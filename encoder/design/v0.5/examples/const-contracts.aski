@@ -64,7 +64,7 @@ divide(F64 F64) F64
 ;; Postcondition — result is always normalized
 ;; Rust: fn normalize(deg: f64) -> f64 { let r = deg % 360.0; ensures!(r >= 0.0 && r < 360.0); r }
 normalizeDegree(F64) F64 {
-  Bool {@F64 < 0.0}
+  Bool.new(@F64 < 0.0)
   ^@Bool (True  @F64 + !DegreesPerCircle)
          (False @F64.rem(!DegreesPerCircle))
 } #(^@F64 >= 0.0) #(^@F64 < !DegreesPerCircle)
@@ -74,9 +74,9 @@ normalizeDegree(F64) F64 {
 clamp(F64 F64 F64) F64
   #(@F64_1 <= @F64_2)
   {
-    Bool_0 {@F64_0 < @F64_1}
+    Bool_0.new(@F64_0 < @F64_1)
     ^@Bool_0 (True  @F64_1)
-             (False Bool_1 {@F64_0 > @F64_2}
+             (False Bool_1.new([@F64_0 > @F64_2])
                     @Bool_1 (True  @F64_2)
                             (False @F64_0))
   }
@@ -92,7 +92,7 @@ SignIterator {
 SignIterator [
   advance(~Self)
     #(@Self.Index < @Self.Signs.len)
-    { ~@Self.Index {@Self.Index + 1} }
+    { ~@Self.Index.new([@Self.Index + 1]) }
     #(@Self.Index <= @Self.Signs.len)
 
   current(&Self) Sign
@@ -122,14 +122,14 @@ SortedSigns { Inner Vec(Sign) }
 
 ;; Range in iteration
 signOrdinals() Vec(U32) {
-  Vec(U32) {Vec.new}
+  Vec(U32).new(Vec.new)
   0..!SignCount [U32 | ~@Vec.push @U32]
   ^@Vec
 }
 
 ;; Range in pattern matching
 decanOfDegree(F64) Decan {
-  U32 {@F64 / !DegreesPerDecan}
+  U32.new(@F64 / !DegreesPerDecan)
   ^@U32.toDecan
 }
 
@@ -155,9 +155,9 @@ AppResult{T} Result(T AppError)
 parseChart(String) ChartResult { ___ }
 
 buildElementMap(SignList) ElementMap {
-  ElementMap {Map.new}
+  ElementMap.new(Map.new)
   @SignList [Sign |
-    Element {@Sign.element}
+    Element.new(@Sign.element)
     ~@ElementMap.entry(@Element).orDefault.push @Sign
   ]
   ^@ElementMap
@@ -195,12 +195,12 @@ ValidAspectAngle F64
 
 ;; Using refinement types
 signAtDegree(Degree) Sign {
-  SignIndex {@Degree / !DegreesPerSign}
+  SignIndex.new(@Degree / !DegreesPerSign)
   ^@SignIndex.toSign
 }
 
 houseRuler(HouseNumber) Sign {
-  SignIndex {@HouseNumber - 1}
+  SignIndex.new(@HouseNumber - 1)
   ^@SignIndex.toSign
 }
 

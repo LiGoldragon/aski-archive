@@ -54,7 +54,7 @@
 ;; Function:    add(U32 U32) U32 { ^(@U32_0 + @U32_1) }
 ;; Generic:     Vec{T} { ___ }
 ;; Instantiate: Vec(String)
-;; Binding:     Result {compute @Input}
+;; Binding:     Result.new(@Input.compute)
 ;; Return:      ^@Result
 
 
@@ -111,7 +111,7 @@ filter{T} (Vec(T) [T | Bool]) Vec(T) { ___ }
 ;; Multi-line closure
 sort_by(Vec(Sign)) Vec(Sign) {
   ^@Vec.sort [Sign Sign |
-    Ordering {@Sign_0.compare @Sign_1}
+    Ordering.new(@Sign_0.compare @Sign_1)
     ^@Ordering
   ]
 }
@@ -125,15 +125,20 @@ sort_by(Vec(Sign)) Vec(Sign) {
 ;; duration, and boundaries. The ' prefix marks a lifetime parameter
 ;; — it is always a saturnian constraint on temporal scope.
 ;;
-;; Lifetimes are declared in {} alongside generic type params.
-;; They are structural boundaries, so they belong in the saturnian
-;; delimiter that already binds generics.
+;; Lifetimes are inferred from usage — no separate declaration needed.
+;; The parser collects 'x_ prefixes and infers lifetime parameters.
+;; Validation (unused/typo lifetimes) happens as CozoDB queries, not
+;; parser restrictions.
 ;;
 ;; Rust equivalent: fn longest<'a>(x: &'a str, y: &'a str) -> &'a str
 
-;; Lifetime in a function — 'a is a duration parameter
-longest{'a} (&'a String &'a String) &'a String {
-  Bool {@String_0.len > @String_1.len}
+;; Lifetime in a function — 'a is embedded in the type symbol
+longest(&'a_String &'a_String) &'a_String {
+  ;; Construct a Bool from a comparison expression
+  ;; .new() creates an instance, [] evaluates inline
+  Bool.new([@String_0.len > @String_1.len])
+  ;; Pattern match on @Bool — return the longer string
+  ;; (True ...) and (False ...) are match arms on Bool's variants
   ^@Bool (True &@String_0) (False &@String_1)
 }
 
@@ -167,15 +172,15 @@ transform{'a 'b {'a 'b}} (&'a String &'b String) &'a String { ___ }
 
 ;; Generator — yields values, body eventually ends
 fibonacci() Iterator(U64) {
-  U64_0 {0}
-  U64_1 {1}
+  U64_0.new(0)
+  U64_1.new(1)
   >@U64_0
   >@U64_1
   [|
-    U64_2 {@U64_0 + @U64_1}
+    U64_2.new([@U64_0 + @U64_1])
     >@U64_2
-    U64_0 {@U64_1}
-    U64_1 {@U64_2}
+    U64_0.new(@U64_1)
+    U64_1.new(@U64_2)
   ]
 }
 
@@ -203,8 +208,8 @@ all_elements() Vec(Element) {
 ;; Rust equivalent: let value = fallible_operation()?;
 
 parse_chart(String) Result(NatalChart ParseError) {
-  Sign    {@String.parse_sign?}
-  Element {@Sign.element}
+  Sign.new(@String.parse_sign?)
+  Element.new(@Sign.element)
   ^Ok(NatalChart(@Sign @Element))
 }
 
@@ -215,8 +220,8 @@ validate_and_parse(String) Result(Sign ParseError) {
 
 ;; Chained ?
 build_world(String String) Result(World Error) {
-  Agent {@String_0.parse_agent?}
-  Store {@String_1.parse_store?}
+  Agent.new(@String_0.parse_agent?)
+  Store.new(@String_1.parse_store?)
   ^Ok(World(@Agent @Store))
 }
 
@@ -256,9 +261,9 @@ build_world(String String) Result(World Error) {
 
 ;; For — reflect over a collection
 count_fire_signs(Vec(Sign)) U32 {
-  U32 {0}
+  U32.new(0)
   @Vec [Sign |
-    @Sign.element (Fire  U32 {@U32 + 1})
+    @Sign.element (Fire  U32.new([@U32 + 1]))
                   (Earth >[])(Air >[])(Water >[])
   ]
   ^@U32
@@ -278,9 +283,9 @@ find_first_cardinal(Iterator(Sign)) Option(Sign) {
 ;; While — conditional loop
 ;; The expression before | is re-evaluated each iteration
 accumulate(Iterator(U32)) U32 {
-  U32 {0}
+  U32.new(0)
   [@Iterator.has_next |
-    U32 {@U32 + @Iterator.next}
+    U32.new([@U32 + @Iterator.next])
   ]
   ^@U32
 }
@@ -318,7 +323,7 @@ unwrap_or_default(Option(Sign)) Sign {
 
 ;; Match on nested domain
 classify_sign(Sign) String {
-  Element {@Sign.element}
+  Element.new(@Sign.element)
   ^@Element (Fire  @Sign.modality (Cardinal "initiator")
                                   (Fixed    "sustainer")
                                   (Mutable  "transformer"))
@@ -400,8 +405,8 @@ normalize(F64) F64 {
 clamp(F64 F64 F64) F64
   #(@F64_0 <= @F64_1)
   {
-    Bool_0 {@F64_2 < @F64_0}
-    Bool_1 {@F64_2 > @F64_1}
+    Bool_0.new([@F64_2 < @F64_0])
+    Bool_1.new([@F64_2 > @F64_1])
     ^@Bool_0 (True @F64_0) (False
       @Bool_1 (True @F64_1) (False @F64_2))
   } #(^@F64 >= @F64_0) #(^@F64 <= @F64_1)
@@ -612,9 +617,9 @@ Vec(Sign) [push(~Self Sign) { ___ }
 
 ;; Mutable parameter
 swap(~Sign ~Sign) {
-  Sign {@Sign_0}
-  ~@Sign_0 {@Sign_1}
-  ~@Sign_1 {@Sign}
+  Sign.new(@Sign_0)
+  ~@Sign_0.new(@Sign_1)
+  ~@Sign_1.new(@Sign)
 }
 
 ;; Mutable borrow in struct
@@ -753,7 +758,7 @@ Convertible{Target} ([convert(&Self) Target])
 ;; extern               — not needed yet
 ;; Arbitrary names      — deterministic: @Type or @Type_N
 ;; Newtype/tuple        — eliminated; even Age has a unit, so it's a struct
-;; let keyword          — replaced by Type {expr} binding
+;; let keyword          — replaced by Type.new(expr) construction
 ;; return keyword       — ^ prefix
 ;; if/else keyword      — Bool domain match (pattern matching)
 ;; Commas               — no separators; whitespace only
@@ -779,7 +784,7 @@ Convertible{Target} ([convert(&Self) Target])
 ;;                  named instantiation Name(...), composition (| |)
 ;; []     Luna      Methods, impls, closures [x | body], loops,
 ;;                  capability bounds, break ^[], continue >[]
-;; {}     Saturn    Struct, binding Type {expr}, function body,
+;; {}     Saturn    Struct, function body,
 ;;                  generic params Name{T}, where clause, module body
 ;; .      access    Namespace, method, field
 ;; @      instance  Reference to a value: @Type, @Type_N

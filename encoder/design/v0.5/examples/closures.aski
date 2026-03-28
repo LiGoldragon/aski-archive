@@ -64,10 +64,10 @@ signs_of_element(Vec(Sign) Element) Vec(Sign) {
 
 ;; Capturing mutable state
 count_matching(Vec(Sign) Element) U32 {
-  U32 {0}
+  U32.new(0)
   @Vec [Sign |
-    Bool {@Sign.element == @Element}
-    @Bool (True  U32 {@U32 + 1})
+    Bool.new(@Sign.element == @Element)
+    @Bool (True  U32.new([@U32 + 1])
           (False >[])
   ]
   ^@U32
@@ -95,17 +95,17 @@ reduce{T} (Vec(T) T [T T | T]) T { ___ }
 ;; Sorting with a complex comparator
 sort_signs_by_dignity(Vec(Sign) NatalChart) Vec(Sign) {
   ^@Vec.sort [Sign Sign |
-    Dignity_0 {@NatalChart.dignity @Sign_0}
-    Dignity_1 {@NatalChart.dignity @Sign_1}
+    Dignity_0.new(@NatalChart.dignity @Sign_0)
+    Dignity_1.new(@NatalChart.dignity @Sign_1)
     ^@Dignity_0.compare @Dignity_1
   ]
 }
 
 ;; Closure with pattern matching inside
 categorize(Vec(Sign)) Map(Element Vec(Sign)) {
-  Map(Element Vec(Sign)) {Map.new}
+  Map(Element Vec(Sign)).new(Map.new)
   @Vec [Sign |
-    Element {@Sign.element}
+    Element.new(@Sign.element)
     ~@Map.entry(@Element).or_default.push @Sign
   ]
   ^@Map
