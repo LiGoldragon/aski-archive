@@ -197,7 +197,13 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
         let stub = tok(Token::Stub)
             .map_with_span(|_, span| Spanned::new(Expr::Stub, span));
 
-        // Instance reference: `@Type` or `@Type_N`
+        // Instance reference: `@Type` or `@Type_N` or positional `@0` `@1`
+        let positional_ref = tok(Token::At)
+            .ignore_then(integer())
+            .map_with_span(|n, span| {
+                Spanned::new(Expr::PositionalRef(n as u32), span)
+            });
+
         let instance_ref = tok(Token::At)
             .ignore_then(pascal())
             .then(ordinal_suffix().or_not())
@@ -231,6 +237,106 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
                 Spanned::new(Expr::Instantiation(name, args), span)
             });
 
+        // Inline evaluation: `[expr expr ...]` — Luna brackets with expressions inside
+        let inline_eval = skip_newlines()
+            .ignore_then(expr.clone())
+            .separated_by(skip_newlines())
+            .at_least(1)
+            .allow_trailing()
+            .then_ignore(skip_newlines())
+            .delimited_by(tok(Token::LBracket), tok(Token::RBracket))
+            .map_with_span(|exprs, span| Spanned::new(Expr::InlineEval(exprs), span));
+
+        // Universal match: `(| targets (pattern) result ... |)`
+        let wildcard_pat = tok(Token::Underscore)
+            .map(|_| Pattern::Wildcard);
+
+        let variant_pat = pascal()
+            .map(|name| Pattern::Variant(name, None));
+
+        // Single pattern: variant or wildcard
+        let single_pattern = choice((wildcard_pat.clone(), variant_pat.clone()));
+
+        // Or-pattern: `Fire | Air` — multiple patterns separated by |
+        let or_pattern = single_pattern.clone()
+            .separated_by(tok(Token::Pipe))
+            .at_least(1)
+            .map(|pats| {
+                if pats.len() == 1 {
+                    pats.into_iter().next().unwrap()
+                } else {
+                    Pattern::Or(pats)
+                }
+            });
+
+        // Match arm patterns: space-separated (one per target) inside ()
+        let arm_patterns = or_pattern
+            .separated_by(skip_newlines())
+            .at_least(1)
+            .delimited_by(tok(Token::LParen), tok(Token::RParen));
+
+        // Match arm body: a single expression (value, string, instance ref, inline eval, etc.)
+        let match_arm = skip_newlines()
+            .ignore_then(arm_patterns)
+            .then(skip_newlines().ignore_then(expr.clone()))
+            .map_with_span(|(patterns, body_expr), span| {
+                MatchArm { patterns, body: vec![body_expr], span }
+            });
+
+        // Match target: specifically @Instance, @0, [computed], or dotted access on those.
+        // Targets are NOT arbitrary expressions — they are instance refs or computed brackets.
+        let match_target_positional = tok(Token::At)
+            .ignore_then(integer())
+            .map_with_span(|n, span| Spanned::new(Expr::PositionalRef(n as u32), span));
+
+        let match_target_instance = tok(Token::At)
+            .ignore_then(pascal())
+            .then(ordinal_suffix().or_not())
+            .map_with_span(|(name, ord), span| Spanned::new(Expr::InstanceRef(name, ord), span));
+
+        // Allow .field access on match targets: @Sign.element
+        let match_target_atom = choice((
+            match_target_positional,
+            match_target_instance,
+        ));
+
+        let match_target = match_target_atom
+            .then(
+                tok(Token::Dot)
+                    .ignore_then(choice((pascal(), camel())))
+                    .repeated(),
+            )
+            .foldl(|base, field| {
+                let span = base.span.start..base.span.end + field.len() + 1;
+                Spanned::new(Expr::Access(Box::new(base), field), span)
+            });
+
+        // Also allow [computed] as a match target
+        let match_target_computed = skip_newlines()
+            .ignore_then(expr.clone())
+            .separated_by(skip_newlines())
+            .at_least(1)
+            .allow_trailing()
+            .then_ignore(skip_newlines())
+            .delimited_by(tok(Token::LBracket), tok(Token::RBracket))
+            .map_with_span(|exprs, span| Spanned::new(Expr::InlineEval(exprs), span));
+
+        let any_match_target = choice((match_target_computed, match_target));
+
+        let match_expr = skip_newlines()
+            .ignore_then(any_match_target.separated_by(skip_newlines()).at_least(1))
+            .then(
+                match_arm.separated_by(skip_newlines()).at_least(1)
+            )
+            .then_ignore(skip_newlines())
+            .delimited_by(tok(Token::CompositionOpen), tok(Token::CompositionClose))
+            .map_with_span(|(targets, arms), span| {
+                Spanned::new(
+                    Expr::MatchExpr(MatchExprData { targets, arms }),
+                    span,
+                )
+            });
+
         // Grouping: `(expr)`
         let group = expr
             .clone()
@@ -255,11 +361,14 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
             const_ref,
             return_expr,
             yield_expr,
+            match_expr,
+            positional_ref,
             instance_ref,
             float_lit,
             int_lit,
             str_lit,
             instantiation,
+            inline_eval,
             group,
             pascal_bare,
             camel_bare,
@@ -317,27 +426,48 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
 fn statement() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + Clone {
     let expr = expr_parser();
 
-    // Binding: `Type {expr}` or `Type_N {expr}`
+    // Binding: `Type.new(expr)` or `Type_N.new(expr)`
     let binding = pascal()
         .then(ordinal_suffix().or_not())
+        .then_ignore(tok(Token::Dot))
+        .then_ignore(filter(|t: &Token| *t == Token::CamelIdent("new".into())))
         .then(
             expr.clone()
-                .delimited_by(tok(Token::LBrace), tok(Token::RBrace)),
+                .repeated()
+                .delimited_by(tok(Token::LParen), tok(Token::RParen)),
         )
-        .map_with_span(|((name, ord), value), span| {
+        .map_with_span(|((name, ord), args), span| {
+            // If single arg, use it directly; if multiple, use first
+            let value = if args.len() == 1 {
+                args.into_iter().next().unwrap()
+            } else if args.is_empty() {
+                Spanned::new(Expr::Stub, span.clone())
+            } else {
+                args.into_iter().next().unwrap()
+            };
             Spanned::new(Expr::Binding(name, ord, Box::new(value)), span)
         });
 
-    // Mutable rebinding: `~@Var {expr}`
+    // Mutable rebinding: `~@Var.new(expr)`
     let mut_bind = tok(Token::Tilde)
         .ignore_then(tok(Token::At))
         .ignore_then(pascal())
         .then(ordinal_suffix().or_not())
+        .then_ignore(tok(Token::Dot))
+        .then_ignore(filter(|t: &Token| *t == Token::CamelIdent("new".into())))
         .then(
             expr.clone()
-                .delimited_by(tok(Token::LBrace), tok(Token::RBrace)),
+                .repeated()
+                .delimited_by(tok(Token::LParen), tok(Token::RParen)),
         )
-        .map_with_span(|((name, ord), value), span| {
+        .map_with_span(|((name, ord), args), span| {
+            let value = if args.len() == 1 {
+                args.into_iter().next().unwrap()
+            } else if args.is_empty() {
+                Spanned::new(Expr::Stub, span.clone())
+            } else {
+                args.into_iter().next().unwrap()
+            };
             Spanned::new(Expr::MutBind(name, ord, Box::new(value)), span)
         });
 

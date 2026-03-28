@@ -106,6 +106,11 @@ pub fn init_schema(db: &DbInstance) -> Result<(), String> {
             ordinal: Int,
             value: String?
         }"#,
+        // Match expression arms
+        r#":create match_arm {
+            match_id: Int, ordinal: Int =>
+            patterns: [String]
+        }"#,
     ];
 
     for cmd in schema_commands {

@@ -166,3 +166,239 @@ fn parse_multiple_consts() {
     assert!(matches!(&items[0].node, Item::Const(_)));
     assert!(matches!(&items[1].node, Item::Const(_)));
 }
+
+// === v0.5 syntax tests ===
+
+#[test]
+fn parse_new_binding() {
+    let src = r#"test() Bool {
+  Bool.new(True)
+  ^@Bool
+}"#;
+    let items = parse_source(src).unwrap();
+    assert_eq!(items.len(), 1);
+    match &items[0].node {
+        Item::Function(f) => {
+            assert_eq!(f.name, "test");
+            match &f.body {
+                Body::Block(stmts) => {
+                    assert_eq!(stmts.len(), 2);
+                    match &stmts[0].node {
+                        Expr::Binding(name, ord, _) => {
+                            assert_eq!(name, "Bool");
+                            assert_eq!(*ord, None);
+                        }
+                        other => panic!("expected Binding, got {:?}", other),
+                    }
+                }
+                _ => panic!("expected Block body"),
+            }
+        }
+        _ => panic!("expected Function"),
+    }
+}
+
+#[test]
+fn parse_new_binding_with_ordinal() {
+    let src = r#"test() U32 {
+  U32_0.new(0)
+  U32_1.new(1)
+  ^@U32_0
+}"#;
+    let items = parse_source(src).unwrap();
+    match &items[0].node {
+        Item::Function(f) => match &f.body {
+            Body::Block(stmts) => {
+                assert_eq!(stmts.len(), 3);
+                match &stmts[0].node {
+                    Expr::Binding(name, ord, _) => {
+                        assert_eq!(name, "U32");
+                        assert_eq!(*ord, Some(0));
+                    }
+                    other => panic!("expected Binding, got {:?}", other),
+                }
+                match &stmts[1].node {
+                    Expr::Binding(name, ord, _) => {
+                        assert_eq!(name, "U32");
+                        assert_eq!(*ord, Some(1));
+                    }
+                    other => panic!("expected Binding, got {:?}", other),
+                }
+            }
+            _ => panic!("expected Block body"),
+        },
+        _ => panic!("expected Function"),
+    }
+}
+
+#[test]
+fn parse_match_single_value() {
+    let src = r#"test(Element) String {
+  ^(| @Element
+    (Fire) "passionate"
+    (Water) "intuitive"
+  |)
+}"#;
+    let items = parse_source(src).unwrap();
+    assert_eq!(items.len(), 1);
+    match &items[0].node {
+        Item::Function(f) => match &f.body {
+            Body::Block(stmts) => {
+                assert_eq!(stmts.len(), 1);
+                // The return wraps a match expr
+                match &stmts[0].node {
+                    Expr::Return(inner) => match &inner.node {
+                        Expr::MatchExpr(data) => {
+                            assert_eq!(data.targets.len(), 1);
+                            assert_eq!(data.arms.len(), 2);
+                            // First arm: (Fire) "passionate"
+                            assert_eq!(data.arms[0].patterns.len(), 1);
+                            assert_eq!(
+                                data.arms[0].patterns[0],
+                                Pattern::Variant("Fire".into(), None)
+                            );
+                        }
+                        other => panic!("expected MatchExpr, got {:?}", other),
+                    },
+                    other => panic!("expected Return, got {:?}", other),
+                }
+            }
+            _ => panic!("expected Block body"),
+        },
+        _ => panic!("expected Function"),
+    }
+}
+
+#[test]
+fn parse_match_with_wildcard() {
+    let src = r#"test(Element) Bool {
+  ^(| @Element
+    (Fire) True
+    (_) False
+  |)
+}"#;
+    let items = parse_source(src).unwrap();
+    match &items[0].node {
+        Item::Function(f) => match &f.body {
+            Body::Block(stmts) => match &stmts[0].node {
+                Expr::Return(inner) => match &inner.node {
+                    Expr::MatchExpr(data) => {
+                        assert_eq!(data.arms.len(), 2);
+                        assert_eq!(data.arms[1].patterns[0], Pattern::Wildcard);
+                    }
+                    other => panic!("expected MatchExpr, got {:?}", other),
+                },
+                other => panic!("expected Return, got {:?}", other),
+            },
+            _ => panic!("expected Block body"),
+        },
+        _ => panic!("expected Function"),
+    }
+}
+
+#[test]
+fn parse_match_or_pattern() {
+    let src = r#"test(Element) String {
+  ^(| @Element
+    (Fire | Air) "active"
+    (Earth | Water) "receptive"
+  |)
+}"#;
+    let items = parse_source(src).unwrap();
+    match &items[0].node {
+        Item::Function(f) => match &f.body {
+            Body::Block(stmts) => match &stmts[0].node {
+                Expr::Return(inner) => match &inner.node {
+                    Expr::MatchExpr(data) => {
+                        assert_eq!(data.arms.len(), 2);
+                        match &data.arms[0].patterns[0] {
+                            Pattern::Or(pats) => {
+                                assert_eq!(pats.len(), 2);
+                                assert_eq!(pats[0], Pattern::Variant("Fire".into(), None));
+                                assert_eq!(pats[1], Pattern::Variant("Air".into(), None));
+                            }
+                            other => panic!("expected Or pattern, got {:?}", other),
+                        }
+                    }
+                    other => panic!("expected MatchExpr, got {:?}", other),
+                },
+                other => panic!("expected Return, got {:?}", other),
+            },
+            _ => panic!("expected Block body"),
+        },
+        _ => panic!("expected Function"),
+    }
+}
+
+#[test]
+fn parse_new_binding_with_inline_eval() {
+    // Type.new([expr]) — inline computation in .new()
+    let src = r#"test(U32 U32) U32 {
+  U32.new([@U32_0 + @U32_1])
+  ^@U32
+}"#;
+    let items = parse_source(src).unwrap();
+    match &items[0].node {
+        Item::Function(f) => match &f.body {
+            Body::Block(stmts) => {
+                assert_eq!(stmts.len(), 2);
+                match &stmts[0].node {
+                    Expr::Binding(name, _, value) => {
+                        assert_eq!(name, "U32");
+                        // The value should be an InlineEval
+                        match &value.node {
+                            Expr::InlineEval(_) => {}
+                            other => panic!("expected InlineEval, got {:?}", other),
+                        }
+                    }
+                    other => panic!("expected Binding, got {:?}", other),
+                }
+            }
+            _ => panic!("expected Block body"),
+        },
+        _ => panic!("expected Function"),
+    }
+}
+
+#[test]
+fn parse_match_multi_value() {
+    let src = r#"test(Element Modality) String {
+  ^(| @Element @Modality
+    (Fire Cardinal) "initiator"
+    (Fire _) "burns"
+    (_ _) "other"
+  |)
+}"#;
+    let items = parse_source(src).unwrap();
+    match &items[0].node {
+        Item::Function(f) => match &f.body {
+            Body::Block(stmts) => match &stmts[0].node {
+                Expr::Return(inner) => match &inner.node {
+                    Expr::MatchExpr(data) => {
+                        assert_eq!(data.targets.len(), 2);
+                        assert_eq!(data.arms.len(), 3);
+                        // First arm has two patterns: Fire, Cardinal
+                        assert_eq!(data.arms[0].patterns.len(), 2);
+                        assert_eq!(
+                            data.arms[0].patterns[0],
+                            Pattern::Variant("Fire".into(), None)
+                        );
+                        assert_eq!(
+                            data.arms[0].patterns[1],
+                            Pattern::Variant("Cardinal".into(), None)
+                        );
+                        // Second arm: Fire, _
+                        assert_eq!(data.arms[1].patterns[1], Pattern::Wildcard);
+                        // Third arm: _, _
+                        assert_eq!(data.arms[2].patterns[0], Pattern::Wildcard);
+                        assert_eq!(data.arms[2].patterns[1], Pattern::Wildcard);
+                    }
+                    other => panic!("expected MatchExpr, got {:?}", other),
+                },
+                other => panic!("expected Return, got {:?}", other),
+            },
+            _ => panic!("expected Block body"),
+        },
+        _ => panic!("expected Function"),
+    }
+}

@@ -153,3 +153,63 @@ fn lex_string_interpolation() {
         _ => panic!("expected string literal"),
     }
 }
+
+#[test]
+fn lex_wildcard_underscore() {
+    let source = "(_)";
+    let tokens = lex(source).unwrap();
+    assert_eq!(tokens[0].token, Token::LParen);
+    assert_eq!(tokens[1].token, Token::Underscore);
+    assert_eq!(tokens[2].token, Token::RParen);
+}
+
+#[test]
+fn lex_wildcard_vs_ordinal() {
+    // _ alone is wildcard, _0 is ordinal
+    let source = "_ _0 _1";
+    let tokens = lex(source).unwrap();
+    assert_eq!(tokens[0].token, Token::Underscore);
+    assert_eq!(tokens[1].token, Token::OrdinalSuffix(0));
+    assert_eq!(tokens[2].token, Token::OrdinalSuffix(1));
+}
+
+#[test]
+fn lex_match_delimiters() {
+    let source = "(| @Element (Fire) \"hot\" (Water) \"cold\" |)";
+    let tokens = lex(source).unwrap();
+    assert_eq!(tokens[0].token, Token::CompositionOpen);
+    assert!(tokens.last().unwrap().token == Token::CompositionClose);
+    assert!(tokens.iter().any(|t| t.token == Token::At));
+}
+
+#[test]
+fn lex_new_binding() {
+    let source = "Bool.new(True)";
+    let tokens = lex(source).unwrap();
+    assert_eq!(tokens[0].token, Token::PascalIdent("Bool".into()));
+    assert_eq!(tokens[1].token, Token::Dot);
+    assert_eq!(tokens[2].token, Token::CamelIdent("new".into()));
+    assert_eq!(tokens[3].token, Token::LParen);
+    assert_eq!(tokens[4].token, Token::PascalIdent("True".into()));
+    assert_eq!(tokens[5].token, Token::RParen);
+}
+
+#[test]
+fn lex_positional_ref() {
+    let source = "@0.value @1.name";
+    let tokens = lex(source).unwrap();
+    assert_eq!(tokens[0].token, Token::At);
+    assert_eq!(tokens[1].token, Token::Integer(0));
+    assert_eq!(tokens[2].token, Token::Dot);
+}
+
+#[test]
+fn lex_or_pattern() {
+    let source = "(Fire | Air)";
+    let tokens = lex(source).unwrap();
+    assert_eq!(tokens[0].token, Token::LParen);
+    assert_eq!(tokens[1].token, Token::PascalIdent("Fire".into()));
+    assert_eq!(tokens[2].token, Token::Pipe);
+    assert_eq!(tokens[3].token, Token::PascalIdent("Air".into()));
+    assert_eq!(tokens[4].token, Token::RParen);
+}

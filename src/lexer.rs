@@ -120,8 +120,12 @@ pub enum Token {
     #[token(",")]
     Comma,
 
+    // === Bare underscore (wildcard in match patterns) ===
+    #[token("_")]
+    Underscore,
+
     // === Underscore-number suffix (for disambiguation) ===
-    #[regex(r"_[0-9]+", |lex| lex.slice()[1..].parse::<u32>().ok())]
+    #[regex(r"_[0-9]+", |lex| lex.slice()[1..].parse::<u32>().ok(), priority = 3)]
     OrdinalSuffix(u32),
 
     // === PascalCase identifier (starts with uppercase) ===
@@ -187,6 +191,7 @@ impl std::fmt::Display for Token {
             Token::And => write!(f, "&&"),
             Token::Or => write!(f, "||"),
             Token::Comma => write!(f, ","),
+            Token::Underscore => write!(f, "_"),
             Token::OrdinalSuffix(n) => write!(f, "_{n}"),
             Token::PascalIdent(s) => write!(f, "{s}"),
             Token::CamelIdent(s) => write!(f, "{s}"),

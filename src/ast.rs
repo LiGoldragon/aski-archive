@@ -282,10 +282,12 @@ pub enum Body {
 /// Expression.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
-    /// Local binding: `Type {expr}`
+    /// Local binding: `Type.new(expr)` or `Type_N.new(expr)`
     Binding(String, Option<u32>, Box<Spanned<Expr>>),
     /// Instance reference: `@Type` or `@Type_N`
     InstanceRef(String, Option<u32>),
+    /// Positional reference in match: `@0`, `@1`
+    PositionalRef(u32),
     /// Return: `^expr`
     Return(Box<Spanned<Expr>>),
     /// Yield: `>expr`
@@ -296,10 +298,12 @@ pub enum Expr {
     Call(String, Vec<Spanned<Expr>>),
     /// Named instantiation: `Name(args)`
     Instantiation(String, Vec<Spanned<Expr>>),
-    /// Pattern match: `@Instance (Variant body) ...`
-    Match(Box<Spanned<Expr>>, Vec<MatchArm>),
+    /// Universal match: `(| targets (pattern) result ... |)`
+    MatchExpr(MatchExprData),
     /// Closure: `[inputs | body]`
     Closure(Vec<TypeRef>, Vec<Spanned<Expr>>),
+    /// Inline evaluation: `[expr]` (inside strings or match arms)
+    InlineEval(Vec<Spanned<Expr>>),
     /// Binary op
     BinOp(Box<Spanned<Expr>>, BinOp, Box<Spanned<Expr>>),
     /// Literal integer
@@ -318,7 +322,7 @@ pub enum Expr {
     ForLoop(Box<Spanned<Expr>>, Vec<TypeRef>, Vec<Spanned<Expr>>),
     /// Infinite loop: `[| body]`
     Loop(Option<String>, Vec<Spanned<Expr>>),
-    /// Mutable rebinding: `~@Var {expr}`
+    /// Mutable rebinding: `~@Var.new(expr)`
     MutBind(String, Option<u32>, Box<Spanned<Expr>>),
     /// Mutable method call: `~@Var.method args`
     MutCall(Box<Spanned<Expr>>, String, Vec<Spanned<Expr>>),
@@ -330,6 +334,15 @@ pub enum Expr {
     Stub,
     /// Grouped: `(expr)`
     Group(Box<Spanned<Expr>>),
+}
+
+/// Data for a universal match expression: `(| targets (pattern) result ... |)`
+#[derive(Debug, Clone, PartialEq)]
+pub struct MatchExprData {
+    /// Match targets: `@Instance`, `[computed]`, etc.
+    pub targets: Vec<Spanned<Expr>>,
+    /// Match arms: `(pattern) result`
+    pub arms: Vec<MatchArm>,
 }
 
 /// Binary operator.
@@ -350,10 +363,12 @@ pub enum BinOp {
     Or,
 }
 
-/// Match arm.
+/// Match arm in a `(| ... |)` expression.
+/// Multi-value match has multiple patterns (one per target).
 #[derive(Debug, Clone, PartialEq)]
 pub struct MatchArm {
-    pub pattern: Pattern,
+    /// One pattern per match target; single-value match has exactly one.
+    pub patterns: Vec<Pattern>,
     pub body: Vec<Spanned<Expr>>,
     pub span: Span,
 }
@@ -371,4 +386,8 @@ pub enum Pattern {
     IntLit(i64),
     /// Literal bool: `True` / `False`
     BoolLit(bool),
+    /// Wildcard: `_` matches any unmatched variant
+    Wildcard,
+    /// Or-pattern: `(Fire | Air)` matches either
+    Or(Vec<Pattern>),
 }

@@ -113,3 +113,17 @@ now() Timestamp { ___ }"#;
     assert_eq!(query_nodes_by_kind(&db, "const").unwrap().len(), 1);
     assert_eq!(query_nodes_by_kind(&db, "function").unwrap().len(), 1);
 }
+
+#[test]
+fn roundtrip_function_with_new_binding() {
+    let db = create_db().unwrap();
+    let src = r#"test() Bool { ___ }"#;
+    let items = parse_source(src).unwrap();
+    insert_ast(&db, &items).unwrap();
+
+    let sig = query_function_signature(&db, "test").unwrap();
+    assert!(sig.is_some());
+    let (inputs, output) = sig.unwrap();
+    assert!(inputs.is_empty());
+    assert_eq!(output.as_deref(), Some("Bool"));
+}

@@ -19,9 +19,11 @@ pub enum Context {
     FunctionBody,
     /// Inside `[]`: closure inputs | body
     Closure,
-    /// Inside `()` after @Instance: variant match arms
+    /// Inside `()` after @Instance: variant match arms (legacy)
     MatchArms,
-    /// Inside `(| |)`: composition factor headers + variant grid
+    /// Inside `(| |)`: universal match/dispatch expression
+    MatchDispatch,
+    /// Inside `(| |)` at top level: composition factor headers + variant grid
     CompositionMatrix,
     /// Inside `{}` after Name (no space): generic type params
     GenericDecl,
@@ -73,6 +75,7 @@ impl ContextStack {
                 | Context::MethodBody
                 | Context::Closure
                 | Context::MatchArms
+                | Context::MatchDispatch
                 | Context::LoopBody
         )
     }
