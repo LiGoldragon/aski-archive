@@ -9,7 +9,7 @@
 ;;           examples/advanced-traits.aski, examples/const-contracts.aski,
 ;;           examples/complete.aski
 ;;
-;; Three delimiters, three planets, context-dependent meaning.
+;; Seven delimiters — three generators, four composites
 ;;
 ;; Glyph   Planet    Quality      Type-level form
 ;; ()      Sol       Identity     Domain/Enum — what it IS
@@ -28,9 +28,9 @@
 ;; ;;      Comment
 ;; &       Borrow (immutable)
 ;;
-;; Named delimiters (v0 — unchanged):
-;; Name(...)    Parameterized type instantiation (no space before paren)
-;; Name{params} Generic type declaration (binds type params)
+;; Named delimiters:
+;; Name(...)    Protocol call / struct construction (no space before paren)
+;; Name<params> Generic type parameters (angle brackets)
 ;;
 ;; Casing (v0 — unchanged):
 ;; PascalCase = domain/type level
@@ -52,9 +52,10 @@
 ;; Impl:        Sortable [U32 [compare(Self Self) Ordering { ___ }]]
 ;; Inherent:    Point [distance(&Self Point) F64 { ___ }]
 ;; Function:    add(U32 U32) U32 { ^(@U32_0 + @U32_1) }
-;; Generic:     Vec{T} { ___ }
-;; Instantiate: Vec(String)
-;; Binding:     Result.new(@Input.compute)
+;; Generic:     Vec<T> { ___ }
+;; Instantiate: Vec<String>
+;; Binding:     Type.new(expr) — binds expr result to @Type
+;; Construct:   Point(X(1.0) Y(2.0)) — auto-Protocol from struct declaration
 ;; Return:      ^@Result
 
 
@@ -102,15 +103,15 @@
 [U32 U32 | ^(@U32_0 + @U32_1)]
 
 ;; Closure capturing environment
-process(Vec(Sign)) Vec(Element) {
+process(Vec<Sign>) Vec<Element> {
   ^@Vec.map [Sign | ^@Sign.element]
 }
 
 ;; Closure as function parameter — the closure type is a trait bound
-filter{T} (Vec(T) [T | Bool]) Vec(T) { ___ }
+filter<T> (Vec<T> [T | Bool]) Vec<T> { ___ }
 
 ;; Multi-line closure
-sort_by(Vec(Sign)) Vec(Sign) {
+sort_by(Vec<Sign>) Vec<Sign> {
   ^@Vec.sort [Sign Sign |
     Ordering.new(@Sign_0.compare @Sign_1)
     ^@Ordering
@@ -126,7 +127,8 @@ sort_by(Vec(Sign)) Vec(Sign) {
 ;; duration, and boundaries. The ' prefix marks a lifetime parameter
 ;; — it is always a saturnian constraint on temporal scope.
 ;;
-;; Lifetimes are inferred from usage — no separate declaration needed.
+;; Lifetimes are inferred from usage in function signatures —
+;; Struct/type declarations still use <'a> since the lifetime is part of the type identity.
 ;; The parser collects 'x_ prefixes and infers lifetime parameters.
 ;; Validation (unused/typo lifetimes) happens as CozoDB queries, not
 ;; parser restrictions.
@@ -144,17 +146,17 @@ longest(&'a_String &'a_String) &'a_String {
 }
 
 ;; Lifetime in a struct — the struct borrows, doesn't own
-Excerpt{'a} { Text &'a String
+Excerpt<'a> { Text &'a String
               Page U32 }
 
 ;; Multiple lifetimes
-Bridge{'a 'b} { Source &'a String
+Bridge<'a 'b> { Source &'a String
                 Target &'b String }
 
 ;; Lifetime bounds — 'a outlives 'b
 ;; Same position as type bounds in generic declarations
-transform{'a 'b {'a 'b}} (&'a String &'b String) &'a String { ___ }
-;; {params {bounds}} — the inner {} constrains lifetimes
+transform<'a 'b> {'a 'b} (&'a String &'b String) &'a String { ___ }
+;; <params> {bounds} — the {} constrains lifetimes
 
 
 ;; ═══════════════════════════════════════════════════════════════
@@ -172,7 +174,7 @@ transform{'a 'b {'a 'b}} (&'a String &'b String) &'a String { ___ }
 ;; Rust equivalent: gen fn fibonacci() -> impl Iterator<Item = u64>
 
 ;; Generator — yields values, body eventually ends
-fibonacci() Iterator(U64) {
+fibonacci() Iterator<U64> {
   U64_0.new(0)
   U64_1.new(1)
   >@U64_0
@@ -186,12 +188,12 @@ fibonacci() Iterator(U64) {
 }
 
 ;; Generator over a domain
-sign_elements() Iterator(Element) {
+sign_elements() Iterator<Element> {
   Sign.all [Sign | >@Sign.element]
 }
 
 ;; Collecting a generator
-all_elements() Vec(Element) {
+all_elements() Vec<Element> {
   ^@sign_elements.collect
 }
 
@@ -204,23 +206,23 @@ all_elements() Vec(Element) {
 ;; universally understood, and there is no delimiter-based form
 ;; that would be shorter or clearer. Pragmatism over purity.
 ;;
-;; Result{T E} (Ok(T) Err(E)) is already defined in v0.
+;; Result<T E> (Ok(T) Err(E)) is already defined in v0.
 ;;
 ;; Rust equivalent: let value = fallible_operation()?;
 
-parse_chart(String) Result(NatalChart ParseError) {
+parse_chart(String) Result<NatalChart ParseError> {
   Sign.new(@String.parse_sign?)
   Element.new(@Sign.element)
   ^Ok(NatalChart(@Sign @Element))
 }
 
 ;; ? on the last expression — propagate or return
-validate_and_parse(String) Result(Sign ParseError) {
+validate_and_parse(String) Result<Sign ParseError> {
   ^@String.parse_sign?
 }
 
 ;; Chained ?
-build_world(String String) Result(World Error) {
+build_world(String String) Result<World Error> {
   Agent.new(@String_0.parse_agent?)
   Store.new(@String_1.parse_store?)
   ^Ok(World(@Agent @Store))
@@ -260,8 +262,10 @@ build_world(String String) Result(World Error) {
 ;;   'outer: loop { ... }          =>  'outer [| ... ]
 ;;   break 'outer                  =>  ^['outer]
 
+;; Disambiguation: before |, PascalCase = closure input type, @expr = while condition
+
 ;; For — reflect over a collection
-count_fire_signs(Vec(Sign)) U32 {
+count_fire_signs(Vec<Sign>) U32 {
   U32.new(0)
   @Vec [Sign |
     (| @Sign.element
@@ -273,7 +277,7 @@ count_fire_signs(Vec(Sign)) U32 {
 }
 
 ;; Loop — infinite until break
-find_first_cardinal(Iterator(Sign)) Option(Sign) {
+find_first_cardinal(Iterator<Sign>) Option<Sign> {
   'search [@Iterator.next |
     (| @Option
       (Some) (| @0.value.modality
@@ -287,7 +291,7 @@ find_first_cardinal(Iterator(Sign)) Option(Sign) {
 
 ;; While — conditional loop
 ;; The expression before | is re-evaluated each iteration
-accumulate(Iterator(U32)) U32 {
+accumulate(Iterator<U32>) U32 {
   U32.new(0)
   [@Iterator.has_next |
     U32.new([@U32 + @Iterator.next])
@@ -396,7 +400,7 @@ dispatch_parse(String) String {
 }
 
 ;; Match with binding — destructure variant's inner value
-unwrap_or_default(Option(Sign)) Sign {
+unwrap_or_default(Option<Sign>) Sign {
   ^(| @Option
     (Some) @0.value
     (None) Aries
@@ -413,7 +417,7 @@ format_pair(Element Modality) String {
 }
 
 ;; Struct destructuring in match
-process_result(Result(NatalChart Error)) String {
+process_result(Result<NatalChart Error>) String {
   ^(| @Result
     (Ok)  "$(@0.value.SunSign) sun, $(@0.value.MoonSign) moon"
     (Err) @0.message
@@ -444,12 +448,14 @@ process_result(Result(NatalChart Error)) String {
 !degreesInSigns(U32) F64 { ^(@U32.to_f64 * !DegreesPerSign) }
 
 ;; Const generic — compile-time parameter
-!Array{N T} { ___ }
+!Array<N T> { ___ }
+
+;; Note: ! is const prefix only. Boolean negation is a method: @Bool.not
 
 ;; Const in struct context
 NatalChart {
   !MaxPlanets U32 {10}
-  Placements Vec(Placement)
+  Placements Vec<Placement>
 }
 
 
@@ -535,11 +541,11 @@ Degree [
 
 ;; Associated type — bare PascalCase name in the trait body
 Iterable ([Item
-           next(~Self) Option(Item)])
+           next(~Self) Option<Item>])
 
 ;; Impl provides the concrete type
 Iterable [SignIterator [Item Sign
-                        next(~Self) Option(Sign) { ___ }]]
+                        next(~Self) Option<Sign> { ___ }]]
 
 
 ;; ═══════════════════════════════════════════════════════════════
@@ -565,17 +571,17 @@ Bounded [Degree [!Max U32 {360}
 ;; ═══════════════════════════════════════════════════════════════
 ;;
 ;; An associated type that itself takes generic or lifetime params.
-;; The associated type name is followed by {params} — same generic
+;; The associated type name is followed by <params> — same generic
 ;; declaration syntax used everywhere.
 ;;
 ;; Rust equivalent:
 ;;   trait Lending { type Item<'a> where Self: 'a; }
 
-Lending ([Item{'a}
-          borrow{'a} (&'a Self) Item('a)])
+Lending ([Item<'a>
+          borrow<'a> (&'a Self) Item<'a>])
 
-Lending [ChartStore [Item{'a} &'a NatalChart
-                     borrow{'a} (&'a Self) &'a NatalChart { ___ }]]
+Lending [ChartStore [Item<'a> &'a NatalChart
+                     borrow<'a> (&'a Self) &'a NatalChart { ___ }]]
 
 
 ;; ═══════════════════════════════════════════════════════════════
@@ -584,8 +590,8 @@ Lending [ChartStore [Item{'a} &'a NatalChart
 ;;
 ;; A trait impl where the type is a generic parameter.
 ;; The impl target is {T Bounds} — a generic in the type position.
-;; Same syntax as generic functions: the {} declares the param and
-;; its bounds, then the body uses it.
+;; Same syntax as generic functions: the {} in impl position declares
+;; the param and its bounds, then the body uses it.
 ;;
 ;; Rust equivalent: impl<T: Display> ToString for T { ... }
 
@@ -623,7 +629,7 @@ Chart (parse validate NatalChart Element) {
 
   Element (Fire Earth Air Water)
 
-  parse(String) Result(NatalChart ParseError) { ___ }
+  parse(String) Result<NatalChart ParseError> { ___ }
 
   validate(&NatalChart) Bool { ___ }
 
@@ -691,8 +697,8 @@ Chartable (Describable Sortable [chart(&Self) NatalChart])
 ;; Rust equivalent: &mut self, &mut T
 
 ;; Mutable self
-Vec(Sign) [push(~Self Sign) { ___ }
-           pop(~Self) Option(Sign) { ___ }]
+Vec<Sign> [push(~Self Sign) { ___ }
+           pop(~Self) Option<Sign> { ___ }]
 
 ;; Mutable parameter
 swap(~Sign ~Sign) {
@@ -702,7 +708,7 @@ swap(~Sign ~Sign) {
 }
 
 ;; Mutable borrow in struct
-Editor{'a} { Buffer ~'a String
+Editor<'a> { Buffer ~'a String
              Cursor U32 }
 
 
@@ -750,14 +756,14 @@ Displayable [Sign [name(&Self) String { ^@Self.to_string }]]
 ;; Rust equivalent: type Result<T> = std::result::Result<T, MyError>;
 
 ;; Simple alias
-ChartResult Result(NatalChart ChartError)
+ChartResult Result<NatalChart ChartError>
 
 ;; Generic alias — the alias can have generic params
-AppResult{T} Result(T AppError)
+AppResult<T> Result<T AppError>
 
 ;; Domain-specific alias
-SignList Vec(Sign)
-ElementMap Map(Element Vec(Sign))
+SignList Vec<Sign>
+ElementMap Map<Element Vec<Sign>>
 
 
 ;; ═══════════════════════════════════════════════════════════════
@@ -794,37 +800,37 @@ SignIndex U32 #(@Self 0..12)
 ;; 20. GENERIC BOUNDS SYNTAX
 ;; ═══════════════════════════════════════════════════════════════
 ;;
-;; Generic bounds use the same {} declaration as v0 but with
+;; Generic bounds use the same <> declaration but with
 ;; clearer separation for complex where clauses.
 ;;
-;; Simple: name{T Bound} — param and bound together
-;; Multiple bounds: name{T [Bound1 Bound2]} — lunar list
-;; Multiple params: name{A BoundA B BoundB} — interleaved
-;; Complex where: name{A B} {A [Bound1 Bound2] B BoundB} — separate block
+;; Simple: name<T Bound> — param and bound together
+;; Multiple bounds: name<T [Bound1 Bound2]> — lunar list
+;; Multiple params: name<A BoundA B BoundB> — interleaved
+;; Complex where: name<A B> {A [Bound1 Bound2] B BoundB} — separate block
 ;;
-;; The second {} is a "where block" — saturnian structure
-;; constraining the params declared in the first {}.
+;; The {} is a "where block" — saturnian structure
+;; constraining the params declared in the <>.
 ;;
 ;; Rust equivalent:
 ;;   fn convert<A: Display, B: From<A>>(a: A) -> B where B: Debug
 
 ;; Simple — single bound
-first{T Display} (Vec(T)) T { ___ }
+first<T Display> (Vec<T>) T { ___ }
 
 ;; Multiple bounds on one param — lunar capability list
-sorted{T [Sort Display Clone]} (Vec(T)) Vec(T) { ___ }
+sorted<T [Sort Display Clone]> (Vec<T>) Vec<T> { ___ }
 
 ;; Two params, simple bounds — interleaved
-convert{A Display B From(A)} (A) B { ___ }
+convert<A Display B From<A>> (A) B { ___ }
 
 ;; Complex where clause — separate constraint block
-transform{A B} {A [Display Clone] B [From(A) Debug]} (A) B { ___ }
+transform<A B> {A [Display Clone] B [From<A> Debug]} (A) B { ___ }
 
 ;; Lifetime + type bounds in where clause
-extract{'a T} {T 'a Display} (&'a Vec(T)) &'a T { ___ }
+extract<'a T> {T 'a Display} (&'a Vec<T>) &'a T { ___ }
 
 ;; Trait with generic bounds
-Convertible{Target} ([convert(&Self) Target])
+Convertible<Target> ([convert(&Self) Target])
 
 
 ;; ═══════════════════════════════════════════════════════════════
@@ -908,7 +914,7 @@ Point(X(1.0) Y(2.0))
 ;; Rust: Point { x: 1.0, y: 2.0 }
 
 ;; Combined
-swap_first(Vec(Sign) Sign) Vec(Sign) {
+swap_first(Vec<Sign> Sign) Vec<Sign> {
   Sign.new(@Vec(0))
   @Vec{0 @Sign}
   ^@Vec
@@ -976,7 +982,7 @@ User(Name(Arthur) Access(Level(Maximum) Branches(Research)))
 ;; fn keyword           — function is name(inputs) ReturnType { body }
 ;; mod keyword          — ModuleName (exports) { contents }
 ;; pub keyword          — presence in module () export list
-;; where keyword        — second {} block after generic params
+;; where keyword        — {} block after generic <> params
 ;; type keyword         — top-level PascalCase alias
 ;; mut keyword          — ~ prefix for mutable borrows
 ;; impl keyword         — TraitName [Type [methods]] (v0)
@@ -991,10 +997,10 @@ User(Name(Arthur) Access(Level(Maximum) Branches(Research)))
 ;;                  struct construction (auto), read/query on types
 ;; []     Luna      Default: methods, impls, closures [x | body], loops,
 ;;                  collection construction, inline eval, break ^[], continue >[]
-;; {}     Saturn    Default: struct body, function body, generic params,
-;;                  where clause, module body, mutation on types
+;; {}     Saturn    Default: struct body, function body, where clause,
+;;                  module body, mutation on types
 ;; (||)   Match     Universal match/dispatch — composition, pattern matching
-;; <>     (TBD)     Reserved — 5th delimiter
+;; <>     Generic   Type parameters — declaration and instantiation
 ;; {||}   (TBD)     Reserved — 6th delimiter
 ;; [||]   (TBD)     Reserved — 7th delimiter
 ;;
