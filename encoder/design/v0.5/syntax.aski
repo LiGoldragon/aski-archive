@@ -70,9 +70,10 @@
 ;; ..      Range exclusive   (none)   kept from Rust — minimal, clear
 ;; ..=     Range inclusive   (none)   kept from Rust — one char addition
 ;; >       Yield (partial ^) (none)   > gives forward without ending (^ ends)
-;; |       Closure input sep Luna     thin boundary between capture and body
+;; |       Or-pattern/sep    Luna     or in match arms, closure input/body sep
 ;; !       Const prefix      Sol      fixed, always-true (solar directness)
 ;; #       Contract prefix   Saturn   law/constraint (saturnian boundary)
+;; _       Wildcard          (none)   any variant not already matched
 
 
 ;; ═══════════════════════════════════════════════════════════════
@@ -263,8 +264,10 @@ build_world(String String) Result(World Error) {
 count_fire_signs(Vec(Sign)) U32 {
   U32.new(0)
   @Vec [Sign |
-    @Sign.element (Fire  U32.new([@U32 + 1]))
-                  (Earth >[])(Air >[])(Water >[])
+    (| @Sign.element
+      (Fire) U32.new([@U32 + 1])
+      (_)    >[]
+    |)
   ]
   ^@U32
 }
@@ -272,11 +275,13 @@ count_fire_signs(Vec(Sign)) U32 {
 ;; Loop — infinite until break
 find_first_cardinal(Iterator(Sign)) Option(Sign) {
   'search [@Iterator.next |
-    @Option (Some(@Sign)
-      @Sign.modality (Cardinal ^['search @Sign])
-                     (Fixed   >['search])
-                     (Mutable >['search])
-    ) (None ^['search None])
+    (| @Option
+      (Some) (| @0.value.modality
+        (Cardinal) ^['search @0.value]
+        (_)        >['search]
+      |)
+      (None) ^['search None]
+    |)
   ]
 }
 
@@ -292,55 +297,128 @@ accumulate(Iterator(U32)) U32 {
 
 
 ;; ═══════════════════════════════════════════════════════════════
-;; 6. PATTERN MATCHING
+;; 6. PATTERN MATCHING — (| |) universal match
 ;; ═══════════════════════════════════════════════════════════════
 ;;
-;; Pattern matching asks "which variant IS this?" — a solar question.
-;; The instance is followed by () containing variant arms.
-;; Each arm: (Variant body) or (Variant(binding) body).
+;; (| |) is the universal match/dispatch form. It unifies:
+;;   - Single-value matching
+;;   - Multi-value matching (like Rust's tuple match)
+;;   - Domain composition matrices (type level, see v0)
+;;   - Dispatch with inline computation
 ;;
-;; Solar () because identity is being interrogated.
-;; The match target precedes the () — no keyword needed.
+;; Syntax: (| targets (pattern) result ... |)
+;;   - Targets are @instances or [computed values]
+;;   - Each (pattern) is a solar identity question
+;;   - Result follows the pattern — can be a value or [computation]
+;;   - _ is wildcard — matches any variant not already matched
+;;   - | inside a pattern = or: (Fire | Earth) matches either
+;;   - @0 @1 etc. for positional references to anonymous targets
 ;;
-;; Destructuring: variant arms can bind inner values.
-;; Struct destructuring uses {} inside the arm.
+;; Exhaustiveness is enforced — all variants must be covered.
 ;;
-;; Rust equivalent: match value { Variant => ..., ... }
+;; Rust equivalent: match value { Pattern => expr, ... }
 
-;; Match on a domain
+;; Single-value match
 describe_element(Element) String {
-  ^@Element (Fire    "passionate")
-            (Earth   "grounded")
-            (Air     "intellectual")
-            (Water   "intuitive")
+  ^(| @Element
+    (Fire)    "passionate"
+    (Earth)   "grounded"
+    (Air)     "intellectual"
+    (Water)   "intuitive"
+  |)
 }
 
-;; Match with binding — destructure the variant's inner value
-unwrap_or_default(Option(Sign)) Sign {
-  ^@Option (Some(@Sign) @Sign)
-           (None        Aries)
+;; Match with wildcard
+is_fire(Element) Bool {
+  ^(| @Element
+    (Fire) True
+    (_)    False
+  |)
 }
 
-;; Match on nested domain
+;; Multi-pattern with |
+element_category(Element) String {
+  ^(| @Element
+    (Fire | Air)    "active"
+    (Earth | Water) "receptive"
+  |)
+}
+
+;; Multi-value match — like Rust's match (element, modality)
 classify_sign(Sign) String {
   Element.new(@Sign.element)
-  ^@Element (Fire  @Sign.modality (Cardinal "initiator")
-                                  (Fixed    "sustainer")
-                                  (Mutable  "transformer"))
-            (Earth "builder")
-            (Air   "thinker")
-            (Water "feeler")
+  Modality.new(@Sign.modality)
+  ^(| @Element @Modality
+    (Fire Cardinal) "initiator"
+    (Fire _)        "burns steady"
+    (Water Fixed)   "deep"
+    (Water _)       "flows"
+    (Earth _)       "builds"
+    (Air _)         "thinks"
+  |)
+}
+
+;; [] for computation in match arm body
+describe_placement(&NatalChart) String {
+  Element.new(@NatalChart.SunSign.element)
+  Modality.new(@NatalChart.SunSign.modality)
+  ^(| @Element @Modality
+    (Fire Cardinal) [
+      F64.new([@NatalChart.SunSign.degree / 30.0])
+      Bool.new([@F64 > 0.5])
+      ^(| @Bool
+        (True)  "$(@NatalChart.SunSign) leads with fierce initiative"
+        (False) "$(@NatalChart.SunSign) sparks quietly"
+      |)
+    ]
+    (Fire _) "$(@NatalChart.SunSign) burns steady"
+    (Water Fixed) [
+      Dignity.new(@NatalChart.MoonSign.dignity)
+      ^(| @Dignity
+        (Ruler)   "deep and strong"
+        (Exalted) "overflows"
+        (_)       "still water"
+      |)
+    ]
+    (Water _) "flows"
+    (Earth _) "builds"
+    (Air _)   "thinks"
+  |)
+}
+
+;; Dispatch with inline computation as target
+;; [expr] computes a value, matched immediately
+dispatch_parse(String) String {
+  ^(| [parse(@String)]
+    (Ok)  @0.value.to_string
+    (Err) @0.message
+  |)
+}
+
+;; Match with binding — destructure variant's inner value
+unwrap_or_default(Option(Sign)) Sign {
+  ^(| @Option
+    (Some) @0.value
+    (None) Aries
+  |)
+}
+
+;; Positional refs — @0 is first target, @1 is second
+format_pair(Element Modality) String {
+  ^(| @Element @Modality
+    (Fire Cardinal) "[@0.to_string] [@1.to_string] — initiator"
+    (Fire _)        "[@0.to_string] burns steady"
+    (_ _)           "other"
+  |)
 }
 
 ;; Struct destructuring in match
 process_result(Result(NatalChart Error)) String {
-  ^@Result (Ok({SunSign MoonSign})
-              "$SunSign sun, $MoonSign moon")
-           (Err(@Error) @Error.message)
+  ^(| @Result
+    (Ok)  "$(@0.value.SunSign) sun, $(@0.value.MoonSign) moon"
+    (Err) @0.message
+  |)
 }
-
-;; Exhaustiveness is enforced. No wildcard — all variants must appear.
-;; This is intentional: aski is for domain logic where every case matters.
 
 
 ;; ═══════════════════════════════════════════════════════════════
@@ -764,7 +842,7 @@ Convertible{Target} ([convert(&Self) Target])
 ;; Commas               — no separators; whitespace only
 ;; for/while/loop kw    — lunar [] iteration forms
 ;; break/continue kw    — ^[] and >[] (exit/yield loop)
-;; match keyword        — @Instance (Variant body) pattern matching
+;; match keyword        — (| target (pattern) result ... |)
 ;; const keyword        — ! prefix
 ;; yield keyword        — > prefix
 ;; fn keyword           — function is name(inputs) ReturnType { body }
@@ -780,16 +858,19 @@ Convertible{Target} ([convert(&Self) Target])
 ;; COMPLETE SYMBOL TABLE (v0.5)
 ;; ═══════════════════════════════════════════════════════════════
 ;;
-;; ()     Sol       Domain, trait envelope, match arms, module exports,
-;;                  named instantiation Name(...), composition (| |)
+;; ()     Sol       Domain, trait envelope, module exports,
+;;                  named instantiation Name(...)
+;; (| |)  Sol       Universal match/dispatch — composition, pattern matching
 ;; []     Luna      Methods, impls, closures [x | body], loops,
-;;                  capability bounds, break ^[], continue >[]
+;;                  capability bounds, break ^[], continue >[],
+;;                  inline evaluation in strings and match arms
 ;; {}     Saturn    Struct, function body,
 ;;                  generic params Name{T}, where clause, module body
-;; .      access    Namespace, method, field
-;; @      instance  Reference to a value: @Type, @Type_N
+;; .      access    Namespace, method, field, .new() construction
+;; @      instance  Reference to a value: @Type, @Type_N, @0 @1 positional
+;; _      wildcard  Any variant in match pattern
 ;; _N     ordinal   Disambiguation suffix (zero-indexed)
-;; $      interp    Type-as-string: $X = X.into_string
+;; $      interp    Sugar for [@X.to_string] in strings
 ;; ^      return    Mandatory return prefix (exits function)
 ;; >      yield     Partial return (generator yield, does not exit)
 ;; &      borrow    Immutable borrow
@@ -800,6 +881,6 @@ Convertible{Target} ([convert(&Self) Target])
 ;; ..=    range     Inclusive range
 ;; !      const     Compile-time fixity (solar directness)
 ;; #      contract  Pre/post condition (saturnian law)
-;; |      separator Closure input/body boundary
+;; |      separator Closure input/body, or-pattern in match arms
 ;; ;;     comment   Line comment
 ;; ___    stub      Placeholder for unwritten body
