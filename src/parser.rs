@@ -397,28 +397,72 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
                 }
             });
 
-        // Binary operators
-        let op = choice((
-            tok(Token::Plus).to(BinOp::Add),
-            tok(Token::Minus).to(BinOp::Sub),
+        // Binary operators with proper precedence (PEMDAS)
+        // Level 1 (highest): *, /, %
+        let mul_op = choice((
             tok(Token::Star).to(BinOp::Mul),
             tok(Token::Slash).to(BinOp::Div),
             tok(Token::Percent).to(BinOp::Rem),
-            tok(Token::Neq).to(BinOp::Neq),
-            tok(Token::Gte).to(BinOp::Gte),
-            tok(Token::Lte).to(BinOp::Lte),
-            tok(Token::Yield).to(BinOp::Gt),
-            tok(Token::And).to(BinOp::And),
-            tok(Token::Or).to(BinOp::Or),
         ));
 
-        propagated
+        let mul_expr = propagated
             .clone()
-            .then(op.then(propagated).repeated())
+            .then(mul_op.then(propagated).repeated())
             .foldl(|left, (op, right)| {
                 let span = left.span.start..right.span.end;
                 Spanned::new(Expr::BinOp(Box::new(left), op, Box::new(right)), span)
-            })
+            });
+
+        // Level 2: +, -
+        let add_op = choice((
+            tok(Token::Plus).to(BinOp::Add),
+            tok(Token::Minus).to(BinOp::Sub),
+        ));
+
+        let add_expr = mul_expr
+            .clone()
+            .then(add_op.then(mul_expr).repeated())
+            .foldl(|left, (op, right)| {
+                let span = left.span.start..right.span.end;
+                Spanned::new(Expr::BinOp(Box::new(left), op, Box::new(right)), span)
+            });
+
+        // Level 3: comparison ==, !=, <, >, <=, >=
+        let cmp_op = choice((
+            tok(Token::Neq).to(BinOp::Neq),
+            tok(Token::Gte).to(BinOp::Gte),
+            tok(Token::Lte).to(BinOp::Lte),
+            tok(Token::Eq).to(BinOp::Eq),
+            tok(Token::Yield).to(BinOp::Gt),
+        ));
+
+        let cmp_expr = add_expr
+            .clone()
+            .then(cmp_op.then(add_expr).repeated())
+            .foldl(|left, (op, right)| {
+                let span = left.span.start..right.span.end;
+                Spanned::new(Expr::BinOp(Box::new(left), op, Box::new(right)), span)
+            });
+
+        // Level 4: && (and)
+        let and_expr = cmp_expr
+            .clone()
+            .then(tok(Token::And).to(BinOp::And).then(cmp_expr).repeated())
+            .foldl(|left, (op, right)| {
+                let span = left.span.start..right.span.end;
+                Spanned::new(Expr::BinOp(Box::new(left), op, Box::new(right)), span)
+            });
+
+        // Level 5 (lowest): || (or)
+        let or_expr = and_expr
+            .clone()
+            .then(tok(Token::Or).to(BinOp::Or).then(and_expr).repeated())
+            .foldl(|left, (op, right)| {
+                let span = left.span.start..right.span.end;
+                Spanned::new(Expr::BinOp(Box::new(left), op, Box::new(right)), span)
+            });
+
+        or_expr
     })
 }
 
