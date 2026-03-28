@@ -828,6 +828,133 @@ Convertible{Target} ([convert(&Self) Target])
 
 
 ;; ═══════════════════════════════════════════════════════════════
+;; 21. DELIMITER PROTOCOL — extensible delimiter behavior
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; Every symbol can define what each delimiter does when applied to it.
+;; This is a builtin compiler construct — no Rust equivalent. The
+;; generated Rust has no concept of Protocol; it only sees the
+;; expanded trait impls, constructors, and method calls.
+;;
+;; The delimiter wrapping the definition matches the delimiter being
+;; defined. The form IS the content. No keyword needed.
+;;
+;; Syntax:  (Symbol (input ...) [ body ])   — defines what Symbol(...) does
+;;          [Symbol (input ...) [ body ]]   — defines what Symbol[...] does
+;;          {Symbol (input ...) [ body ]}   — defines what Symbol{...} does
+;;
+;; Input shape declares what the macro expects. Body is the expansion.
+;; A macro has no declared return type — the expansion IS the value.
+;; Unimplemented delimiters are a compile error if used.
+;;
+;; Seven delimiters are available:
+;;   ()  []  {}  (||)  <>  {||}  [||]
+;; The first three are the planetary generators (Sol, Luna, Saturn).
+;; The other four are composites — available for Protocol definitions.
+
+;; ── Delimiter domain ──
+Delimiter (Solar Lunar Saturnian Match Angle BraceMod BracketMod)
+
+;; ── Vec: construction, indexing, mutation ──
+
+;; Vec[...] constructs — lunar, a collection of values
+;; Rust: vec![...]
+[Vec (T ...) [ ___ ]]
+
+;; Vec(...) reads at index — solar, "what IS at this position"
+;; Rust: vec[index] or vec.get(index)
+(Vec (U32) [ ___ ])
+
+;; Vec{...} writes at index — saturnian, structural mutation
+;; Rust: vec[index] = value
+{Vec (U32 T) [ ___ ]}
+
+;; ── Map ──
+
+[Map (K V ...) [ ___ ]]       ;; Map[k1 v1 k2 v2] constructs
+(Map (K) [ ___ ])              ;; Map(key) reads
+{Map (K V) [ ___ ]}            ;; Map{key value} writes
+
+;; ── String ──
+
+(String (___) [ ___ ])         ;; String(...) constructs
+[String (U32) [ ___ ]]         ;; String[index] reads char
+
+;; ── Option / Result ──
+
+(Option (T) [ ___ ])           ;; Option(value) = Some
+(Result (T) [ ___ ])           ;; Result(value) = Ok
+
+;; ── Point (struct auto-protocol from declaration) ──
+;; Point { X F64 Y F64 } auto-generates:
+;; (Point (X Y) [...]) — Point(X(1.0) Y(2.0)) constructs
+
+;; ── Usage examples ──
+
+;; Construction — lunar []
+Vec[Aries Taurus Gemini]
+;; Rust: vec![Sign::Aries, Sign::Taurus, Sign::Gemini]
+
+;; Read — solar ()
+@Signs(0)
+;; Rust: signs[0]
+
+;; Write — saturnian {}
+@Signs{0 Cancer}
+;; Rust: signs[0] = Sign::Cancer;
+
+;; Struct construction — auto-generated solar ()
+Point(X(1.0) Y(2.0))
+;; Rust: Point { x: 1.0, y: 2.0 }
+
+;; Combined
+swap_first(Vec(Sign) Sign) Vec(Sign) {
+  Sign.new(@Vec(0))
+  @Vec{0 @Sign}
+  ^@Vec
+}
+;; Rust:
+;; fn swap_first(mut v: Vec<Sign>, s: Sign) -> Vec<Sign> {
+;;     let old = v[0];
+;;     v[0] = s;
+;;     v
+;; }
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 22. STRUCT AUTO-PROTOCOL
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; Every struct declaration automatically generates a solar ()
+;; Protocol for construction. Sub-types become named delimiters
+;; in the constructor. Order-independent.
+;;
+;; No manual Protocol definition needed for struct construction.
+
+;; Declaration
+Point { X F64 Y F64 }
+
+;; Auto-generated:  (Point (X Y) [...])
+;; Usage:
+Point(X(1.0) Y(2.0))       ;; order as declared
+Point(Y(2.0) X(1.0))       ;; any order — names resolve
+
+;; Nested struct
+NatalChart { SunSign Sign MoonSign Sign Rising Sign }
+
+NatalChart(SunSign(Aries) MoonSign(Cancer) Rising(Libra))
+
+;; With nested struct inside
+User {
+  Name (Arthur Dorothee Adam)
+  Access { Level (Minimum Medium Maximum)
+           Branches (Main Development Research) }
+}
+
+User(Name(Arthur) Access(Level(Maximum) Branches(Research)))
+
+
+;; ═══════════════════════════════════════════════════════════════
 ;; ELIMINATED (carried forward from v0 + v0.5 additions)
 ;; ═══════════════════════════════════════════════════════════════
 
@@ -859,14 +986,22 @@ Convertible{Target} ([convert(&Self) Target])
 ;; COMPLETE SYMBOL TABLE (v0.5)
 ;; ═══════════════════════════════════════════════════════════════
 ;;
-;; ()     Sol       Domain, trait envelope, module exports,
-;;                  named instantiation Name(...)
-;; (| |)  Sol       Universal match/dispatch — composition, pattern matching
-;; []     Luna      Methods, impls, closures [x | body], loops,
-;;                  capability bounds, break ^[], continue >[],
-;;                  inline evaluation in strings and match arms
-;; {}     Saturn    Struct, function body,
-;;                  generic params Name{T}, where clause, module body
+;; DELIMITERS — seven, extensible via Protocol
+;; ()     Sol       Default: domain, trait envelope, module exports,
+;;                  struct construction (auto), read/query on types
+;; []     Luna      Default: methods, impls, closures [x | body], loops,
+;;                  collection construction, inline eval, break ^[], continue >[]
+;; {}     Saturn    Default: struct body, function body, generic params,
+;;                  where clause, module body, mutation on types
+;; (||)   Match     Universal match/dispatch — composition, pattern matching
+;; <>     (TBD)     Reserved — 5th delimiter
+;; {||}   (TBD)     Reserved — 6th delimiter
+;; [||]   (TBD)     Reserved — 7th delimiter
+;;
+;; Each delimiter's meaning on a specific symbol is defined by Protocol.
+;; Struct declarations auto-generate a solar () Protocol.
+;;
+;; SYMBOLS
 ;; .      access    Namespace, method, field, .new() construction
 ;; @      instance  Reference to a value: @Type, @Type_N, @0 @1 positional
 ;; _      wildcard  Any variant in match pattern
@@ -880,6 +1015,7 @@ Convertible{Target} ([convert(&Self) Target])
 ;; ?      propagate Error propagation on Result
 ;; ..     range     Exclusive range
 ;; ..=    range     Inclusive range
+;; ...    variadic  Zero or more of preceding type (in Protocol input shapes)
 ;; !      const     Compile-time fixity (solar directness)
 ;; #      contract  Pre/post condition (saturnian law)
 ;; |      separator Closure input/body, or-pattern in match arms
