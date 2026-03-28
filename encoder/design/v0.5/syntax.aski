@@ -23,7 +23,7 @@
 ;; .       Namespace/method access
 ;; @       Instance reference prefix
 ;; _N      Zero-indexed suffix for disambiguation
-;; $       Type-as-string interpolation (sugar for .into_string)
+;; $       String interpolation (sugar for [@X.to_string])
 ;; ^       Mandatory return prefix
 ;; ;;      Comment
 ;; &       Borrow (immutable)
@@ -140,7 +140,7 @@ longest(&'a_String &'a_String) &'a_String {
   Bool.new([@String_0.len > @String_1.len])
   ;; Pattern match on @Bool — return the longer string
   ;; (True ...) and (False ...) are match arms on Bool's variants
-  ^@Bool (True &@String_0) (False &@String_1)
+  ^(| @Bool (True) &@String_0 (False) &@String_1 |)
 }
 
 ;; Lifetime in a struct — the struct borrows, doesn't own
@@ -483,10 +483,11 @@ normalize(F64) F64 {
 clamp(F64 F64 F64) F64
   #(@F64_0 <= @F64_1)
   {
-    Bool_0.new([@F64_2 < @F64_0])
-    Bool_1.new([@F64_2 > @F64_1])
-    ^@Bool_0 (True @F64_0) (False
-      @Bool_1 (True @F64_1) (False @F64_2))
+    ^(| [(@F64_2 < @F64_0)] [(@F64_2 > @F64_1)]
+      (True _)     @F64_0
+      (False True) @F64_1
+      (False False) @F64_2
+    |)
   } #(^@F64 >= @F64_0) #(^@F64 <= @F64_1)
 
 ;; Contracts on methods
