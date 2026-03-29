@@ -1202,11 +1202,157 @@ Point [
 
 
 ;; ═══════════════════════════════════════════════════════════════
+;; 30. OWNERSHIP — move by default
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; aski is an actor-model language. The default is move — when you
+;; pass a value, you give it up. This matches message-passing
+;; semantics: send = transfer ownership.
+;;
+;; Bare type in params = move (consume). & = shared borrow. ~ = mutable borrow.
+;; For Copy types (U32, F64, Bool, domains), move is trivially a copy — no cost.
+;; For heap types (String, Vec, structs), move transfers ownership.
+;;
+;; If you want to keep a value after passing it, borrow explicitly with &.
+
+;; Move — function consumes the String
+process(String) Bool { ___ }
+
+;; Shared borrow — caller keeps the value
+validate(&String) Bool { ___ }
+
+;; Mutable borrow — exclusive access, caller keeps ownership
+append(~String String) { ___ }
+
+;; Copy types — move is a copy, no annotation needed
+add(U32 U32) U32 { ^(@U32_0 + @U32_1) }
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 31. ASYNC BY DEFAULT
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; Every function is async. There is no sync/async distinction
+;; in the surface language. The compiler decides what to await.
+;; This is the complete abstraction — the programmer writes
+;; sequential code, the runtime handles concurrency.
+;;
+;; The low-level "raw aski" layer (for writing the compiler itself)
+;; can opt into explicit sync/async. This is an opt-in context,
+;; not the default. Most code never sees it.
+;;
+;; Core is the language, not a library. There is no `use std::io`.
+;; There is no std vs no_std split. The compiler targets the
+;; right backend (desktop, embedded, actor system) transparently.
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 32. SINGLETON TYPES — IO and environment
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; Some types have exactly one instance. They don't need @
+;; because there's no disambiguation. They don't need construction
+;; because they always exist. Ownership is automatic.
+;;
+;; Singletons are saturnian — fixed structure of the runtime world.
+
+;; Output
+StdOut("hello world")
+StdOut("$Sign at [@Degree.to_string] degrees")
+StdOut(@Sign.describe)
+
+;; Error output
+StdErr("error: $ChartError")
+
+;; Input
+StdIn.readLine
+
+;; Environment
+Env("HOME")                    ;; read env var
+Args(0)                        ;; first command line arg
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 33. VISIBILITY — Pub() macro
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; Pub() exports items from a module. Types and instances are
+;; distinguished by @.
+;;
+;; File naming follows Rust conventions (one file per module).
+
+;; Export a type
+Pub(User)
+Pub(Element)
+
+;; Export an instance
+Pub(@User(Alfred))
+
+;; Export a function
+Pub(parse_chart)
+
+;; In a module header — the () list is sugar for multiple Pub()
+Chart (parse validate NatalChart Element) { ___ }
+;; equivalent to:
+;;   Pub(parse) Pub(validate) Pub(NatalChart) Pub(Element)
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 34. ITERATION — (| |) on collections
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; The (| |) delimiter on a collection iterates over its elements.
+;; Same delimiter as pattern matching — context determines meaning:
+;;   (| |) on a domain instance = match variants
+;;   (| |) on a collection instance = iterate elements
+;;
+;; == is sugar for .equals
+
+@Signs(| Sign |
+  StdOut("$Sign")
+|)
+
+;; With accumulation
+U32.new(0)
+@Signs(| Sign |
+  (| @Sign.element
+    (Fire) U32.new([@U32 + 1])
+    (_)    >[]
+  |)
+|)
+
+;; == and .equals are both valid
+@Element == Fire              ;; sugar for @Element.equals(Fire)
+@Element.equals(Fire)         ;; explicit
+
+
+;; ═══════════════════════════════════════════════════════════════
+;; 35. ENTRY POINT — Main type
+;; ═══════════════════════════════════════════════════════════════
+;;
+;; The entry point is a type, not a function. This allows
+;; different execution patterns to be built on top.
+
+Main {
+  StdOut("Hello, astrology!")
+  NatalChart.new(@parse_chart("Aries" "Cancer" "Libra")?)
+  StdOut(@NatalChart.describe)
+}
+
+;; Main is a type — its body executes when the program runs.
+;; Different patterns can extend Main:
+;;   Main with args:     Main { Args... }
+;;   Main with result:   Main Result<() Error> { ... }
+;;   Main as server:     Main [listen(Port) { ... }]
+
+
+;; ═══════════════════════════════════════════════════════════════
 ;; ELIMINATED (carried forward from v0 + v0.5 + v0.6 additions)
 ;; ═══════════════════════════════════════════════════════════════
 
-;; Visibility keywords  — module () export list replaces pub/pub(crate)
-;; async/await          — everything is async by default
+;; Visibility keywords  — Pub() macro + module () export list
+;; async/await          — everything is async by default (no keyword)
+;; sync keyword         — no sync, compiler decides
 ;; unsafe               — not needed yet
 ;; extern               — not needed yet
 ;; Arbitrary names      — deterministic: @Type or @Type_N
@@ -1222,7 +1368,9 @@ Point [
 ;; yield keyword        — > prefix
 ;; fn keyword           — function is name(inputs) ReturnType { body }
 ;; mod keyword          — ModuleName (exports) { contents }
-;; pub keyword          — presence in module () export list
+;; pub keyword          — Pub() macro or module () export list
+;; println/print        — StdOut() singleton Protocol
+;; main function        — Main {} type
 ;; where keyword        — {} block after generic <> params
 ;; type keyword         — top-level PascalCase alias
 ;; mut keyword          — ~ prefix for mutable borrows
@@ -1240,7 +1388,8 @@ Point [
 ;;                  collection construction, inline eval, break ^[], continue >[]
 ;; {}     Saturn    Default: struct body, function body, where clause,
 ;;                  module body, mutation on types
-;; (||)   Match     Universal match/dispatch — composition, pattern matching
+;; (||)   Match     Universal match/dispatch — composition, pattern matching,
+;;                  iteration on collections
 ;; <>     Generic   Type parameters — declaration and instantiation
 ;; {||}   (TBD)     Reserved — 6th delimiter
 ;; [||]   (TBD)     Reserved — 7th delimiter
@@ -1260,6 +1409,7 @@ Point [
 ;; ~      mut       Mutable borrow (lunar oscillation)
 ;; '      lifetime  Duration parameter (saturnian time)
 ;; ?      propagate Error propagation on Result
+;; ==     equals    Sugar for .equals (comparison operator)
 ;; ..     range     Exclusive range
 ;; ..=    range     Inclusive range
 ;; ...    variadic  Zero or more of preceding type (in Protocol input shapes)
