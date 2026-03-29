@@ -1,0 +1,28 @@
+{
+  "grammars": [
+    {
+      "name": "aski",
+      "camelCase": false,
+      "scope": "source.aski",
+      "path": ".",
+      "file-types": ["aski"],
+      "highlights": "queries/highlights.scm",
+      "indents": "queries/indents.scm",
+      "locals": "queries/locals.scm",
+      "injection-regex": "aski"
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "Tree-sitter grammar for the Aski language (v0.7)",
+    "authors": [
+      {
+        "name": "Li"
+      }
+    ],
+    "links": {
+      "repository": "https://github.com/li/tree-sitter-aski"
+    }
+  }
+}
