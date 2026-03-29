@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::process::Command;
 
-use aski::codegen::{CodegenConfig, generate_rust_from_db_with_config, generate_rust_from_ast_with_config};
+use aski::codegen::{CodegenConfig, generate_rust_from_db_with_config};
 use aski::db::{create_db, insert_ast};
 use aski::parser::parse_source;
 
@@ -95,16 +95,4 @@ fn generated_code_matches_expected_output() {
     assert!(rust_code.contains(".sqrt()"));
 }
 
-/// Verify the AST-based codegen still works for comparison.
-#[test]
-fn ast_codegen_still_works() {
-    let source = std::fs::read_to_string(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/encoder/design/v0.6/examples/simple.aski")
-    ).expect("failed to read simple.aski");
-
-    let items = parse_source(&source).expect("failed to parse simple.aski");
-    let config = CodegenConfig { rkyv: false };
-    let rust_code = generate_rust_from_ast_with_config(&items, &config);
-    assert!(rust_code.contains("pub enum Element"));
-    assert!(rust_code.contains("fn main()"));
-}
+// AST-based codegen test removed — all codegen goes through CozoDB
