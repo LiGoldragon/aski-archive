@@ -54,12 +54,12 @@
 
           buildPhase = ''
             tree-sitter generate
-            cc -shared -fPIC -o parser.so src/parser.c -I src
+            cc -shared -fPIC -o libtree-sitter-aski.so src/parser.c -I src
           '';
 
           installPhase = ''
             mkdir -p $out/lib $out/queries $out/grammar
-            cp parser.so $out/lib/
+            cp libtree-sitter-aski.so $out/lib/
             cp -r queries/* $out/queries/
             cp grammar.js $out/grammar/
             cp src/parser.c $out/grammar/
