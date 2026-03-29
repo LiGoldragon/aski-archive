@@ -564,6 +564,28 @@ fn insert_expr(
         Expr::BareName(name) => {
             put_expr(db, id, parent_id, "bare_name", ordinal, Some(name))?;
         }
+        Expr::FnCall(name, args) => {
+            put_expr(db, id, parent_id, "fn_call", ordinal, Some(name))?;
+            for (i, arg) in args.iter().enumerate() {
+                insert_expr(db, ids, &arg.node, id, i as i64)?;
+            }
+        }
+        Expr::StructConstruct(name, fields) => {
+            put_expr(db, id, parent_id, "struct_construct", ordinal, Some(name))?;
+            for (i, (fname, val)) in fields.iter().enumerate() {
+                // Store field as a wrapper node with value = field name
+                let field_id = ids.next();
+                put_expr(db, field_id, id, "struct_field", i as i64, Some(fname))?;
+                insert_expr(db, ids, &val.node, field_id, 0)?;
+            }
+        }
+        Expr::MethodCall(base, method, args) => {
+            put_expr(db, id, parent_id, "method_call", ordinal, Some(method))?;
+            insert_expr(db, ids, &base.node, id, 0)?;
+            for (i, arg) in args.iter().enumerate() {
+                insert_expr(db, ids, &arg.node, id, (i + 1) as i64)?;
+            }
+        }
     }
 
     Ok(id)

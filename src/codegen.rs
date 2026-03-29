@@ -174,6 +174,7 @@ fn gen_function_from_db(
         variant_map,
         struct_fields,
         bindings: param_bindings,
+        binding_types: HashMap::new(),
         self_type: None,
     };
     gen_body_from_db(out, db, node_id, &ctx)?;
@@ -278,6 +279,7 @@ fn gen_method_impl_from_db(
         variant_map,
         struct_fields,
         bindings: param_bindings,
+        binding_types: HashMap::new(),
         self_type: Some(self_type.to_string()),
     };
     gen_body_from_db(out, db, method_id, &ctx)?;
@@ -299,6 +301,7 @@ fn gen_main_from_db(
         variant_map,
         struct_fields,
         bindings: HashMap::new(),
+        binding_types: HashMap::new(),
         self_type: None,
     };
     gen_body_from_db(out, db, node_id, &ctx)?;
@@ -455,6 +458,8 @@ struct ExprCtx<'a> {
     struct_fields: &'a HashMap<String, Vec<(String, String)>>,
     /// @Name -> rust variable name
     bindings: HashMap<String, String>,
+    /// @Name -> aski type name (for format decisions)
+    binding_types: HashMap<String, String>,
     self_type: Option<String>,
 }
 
@@ -468,6 +473,7 @@ impl<'a> ExprCtx<'a> {
             variant_map,
             struct_fields,
             bindings: HashMap::new(),
+            binding_types: HashMap::new(),
             self_type: None,
         }
     }
@@ -547,8 +553,10 @@ fn gen_statement_from_db(
             if let Some(val) = value {
                 if let Some(colon_idx) = val.find(':') {
                     let name = &val[..colon_idx];
+                    let type_name = &val[colon_idx + 1..];
                     let var_name = to_snake_case(name);
                     ctx.bindings.insert(name.to_string(), var_name);
+                    ctx.binding_types.insert(name.to_string(), type_name.to_string());
                 }
             }
         }
@@ -582,10 +590,22 @@ fn gen_statement_from_db(
         "stdout" => {
             let children = db::query_child_exprs(db, expr_id)?;
             if let Some((child_id, child_kind, _ord, child_val)) = children.first() {
-                // For string literals, emit println!("...") directly
                 if child_kind == "string_lit" {
                     let s = child_val.as_deref().unwrap_or("");
-                    out.push_str(&format!("{indent}println!(\"{s}\");\n"));
+                    // Check for interpolation: [...] inside string
+                    if s.contains('[') && s.contains(']') {
+                        let (fmt, args) = emit_interpolated_string(s, ctx);
+                        if args.is_empty() {
+                            out.push_str(&format!("{indent}println!(\"{fmt}\");\n"));
+                        } else {
+                            out.push_str(&format!("{indent}println!(\"{fmt}\", {});\n", args.join(", ")));
+                        }
+                    } else {
+                        out.push_str(&format!("{indent}println!(\"{s}\");\n"));
+                    }
+                } else if child_kind == "fn_call" {
+                    let val = emit_expr_from_db(db, *child_id, ctx)?;
+                    out.push_str(&format!("{indent}println!(\"{{}}\", {val});\n"));
                 } else {
                     let val = emit_expr_from_db(db, *child_id, ctx)?;
                     out.push_str(&format!("{indent}println!(\"{{}}\", {val});\n"));
@@ -678,7 +698,7 @@ fn emit_expr_from_db(
                     base
                 };
                 let f = to_snake_case(&field);
-                if is_known_method(&f) {
+                if is_known_method(&f, db) {
                     Ok(format!("{base}.{f}()"))
                 } else {
                     Ok(format!("{base}.{f}"))
@@ -693,6 +713,52 @@ fn emit_expr_from_db(
         "bare_name" => {
             let name = value.unwrap_or_default();
             Ok(ctx.qualify_variant(&name))
+        }
+        "fn_call" => {
+            let name = value.unwrap_or_default();
+            let snake = to_snake_case(&name);
+            let children = db::query_child_exprs(db, expr_id)?;
+            let mut args = Vec::new();
+            for (child_id, _kind, _ord, _val) in &children {
+                let arg = emit_expr_from_db(db, *child_id, ctx)?;
+                args.push(format!("&{arg}"));
+            }
+            Ok(format!("{snake}({})", args.join(", ")))
+        }
+        "struct_construct" => {
+            let name = value.unwrap_or_default();
+            let children = db::query_child_exprs(db, expr_id)?;
+            let mut field_inits = Vec::new();
+            for (child_id, _kind, _ord, field_name) in &children {
+                let fname = to_snake_case(field_name.as_deref().unwrap_or(""));
+                let inner = db::query_child_exprs(db, *child_id)?;
+                if let Some((val_id, _k, _o, _v)) = inner.first() {
+                    let val = emit_expr_from_db(db, *val_id, ctx)?;
+                    field_inits.push(format!("{fname}: {val}"));
+                }
+            }
+            Ok(format!("{name} {{ {} }}", field_inits.join(", ")))
+        }
+        "method_call" => {
+            let method = value.unwrap_or_default();
+            let children = db::query_child_exprs(db, expr_id)?;
+            if children.is_empty() {
+                return Ok("todo!()".to_string());
+            }
+            let base = emit_expr_from_db(db, children[0].0, ctx)?;
+            // Wrap inline_eval and binop bases in parens
+            let base = if (children[0].1 == "inline_eval" || children[0].1 == "binop") && !base.starts_with('(') {
+                format!("({base})")
+            } else {
+                base
+            };
+            let snake = to_snake_case(&method);
+            let mut args = Vec::new();
+            for (child_id, _kind, _ord, _val) in children.iter().skip(1) {
+                let arg = emit_expr_from_db(db, *child_id, ctx)?;
+                args.push(format!("&{arg}"));
+            }
+            Ok(format!("{base}.{snake}({})", args.join(", ")))
         }
         "stub" => Ok("todo!()".to_string()),
         _ => Ok("todo!()".to_string()),
@@ -742,11 +808,103 @@ fn emit_pattern_from_db(pat_str: &str, ctx: &ExprCtx) -> String {
     }
 }
 
-fn is_known_method(name: &str) -> bool {
-    matches!(
+/// Parse an interpolated string like `"3 + 7 = [@Sum.to_string]"`
+/// Returns (format_string, vec_of_args)
+fn emit_interpolated_string(s: &str, ctx: &ExprCtx) -> (String, Vec<String>) {
+    let mut fmt = String::new();
+    let mut args = Vec::new();
+    let mut i = 0;
+    let chars: Vec<char> = s.chars().collect();
+
+    while i < chars.len() {
+        if chars[i] == '[' {
+            // Find matching ]
+            let start = i + 1;
+            let mut depth = 1;
+            let mut j = start;
+            while j < chars.len() && depth > 0 {
+                if chars[j] == '[' { depth += 1; }
+                if chars[j] == ']' { depth -= 1; }
+                j += 1;
+            }
+            let inner = &s[start..j - 1]; // content between [ and ]
+            // Parse the interpolation expression: @Name.method
+            let arg = emit_interpolation_expr(inner, ctx);
+            // Check if the expression is a domain/enum type binding — use {:?}
+            let binding_name = inner.trim_start_matches('@').split('.').next().unwrap_or("");
+            let is_debug = is_debug_format_binding(binding_name, ctx);
+            if is_debug {
+                fmt.push_str("{:?}");
+            } else {
+                fmt.push_str("{}");
+            }
+            args.push(arg);
+            i = j;
+        } else {
+            fmt.push(chars[i]);
+            i += 1;
+        }
+    }
+
+    (fmt, args)
+}
+
+/// Check if a binding name refers to a domain (enum) type that needs {:?} formatting.
+fn is_debug_format_binding(name: &str, ctx: &ExprCtx) -> bool {
+    // Look up the binding's declared type
+    if let Some(type_name) = ctx.binding_types.get(name) {
+        // Check if this type is a domain (has variants in variant_map)
+        return ctx.variant_map.values().any(|domain| domain == type_name);
+    }
+    false
+}
+
+/// Emit a Rust expression from an interpolation string like `@Sum.to_string`
+fn emit_interpolation_expr(s: &str, ctx: &ExprCtx) -> String {
+    let s = s.trim();
+    if let Some(stripped) = s.strip_prefix('@') {
+        // @Name or @Name.method
+        let parts: Vec<&str> = stripped.splitn(2, '.').collect();
+        let name = parts[0];
+        let var = ctx.resolve_instance(name);
+        if parts.len() > 1 {
+            let _method = parts[1]; // e.g., "to_string"
+            // Just return the variable — to_string is implicit in format!
+            var
+        } else {
+            var
+        }
+    } else {
+        s.to_string()
+    }
+}
+
+fn is_known_method(name: &str, db: &DbInstance) -> bool {
+    if matches!(
         name,
         "sqrt" | "abs" | "len" | "clone" | "to_string" | "is_empty" | "unwrap"
-    )
+    ) {
+        return true;
+    }
+    // Check if the name is a method defined in the DB (trait or inherent)
+    let script = format!(
+        "?[id] := *node{{id, kind: 'method', name: '{}'}}", name.replace('\'', "\\'")
+    );
+    if let Ok(result) = db.run_script(&script, Default::default(), cozo::ScriptMutability::Immutable) {
+        if !result.rows.is_empty() {
+            return true;
+        }
+    }
+    // Also check method_sig (trait declarations)
+    let script2 = format!(
+        "?[id] := *node{{id, kind: 'method_sig', name: '{}'}}", name.replace('\'', "\\'")
+    );
+    if let Ok(result) = db.run_script(&script2, Default::default(), cozo::ScriptMutability::Immutable) {
+        if !result.rows.is_empty() {
+            return true;
+        }
+    }
+    false
 }
 
 // ═══════════════════════════════════════════════════════════════════

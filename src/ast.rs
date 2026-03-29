@@ -228,6 +228,12 @@ pub enum Expr {
     StdOut(Box<Spanned<Expr>>),
     /// Bare PascalCase name (variant, type, etc.)
     BareName(String),
+    /// Function call: `funcName(args...)`
+    FnCall(String, Vec<Spanned<Expr>>),
+    /// Struct construction: `TypeName(Field(val) Field(val))`
+    StructConstruct(String, Vec<(String, Spanned<Expr>)>),
+    /// Method call with arguments: `expr.method(args...)`
+    MethodCall(Box<Spanned<Expr>>, String, Vec<Spanned<Expr>>),
 }
 
 /// Data for a universal match expression: `(| targets (pattern) result ... |)`

@@ -9,7 +9,7 @@ use aski::parser::parse_source;
 fn simple_aski_parses_stores_generates_compiles() {
     // 1. Read simple.aski
     let source = std::fs::read_to_string(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/encoder/design/v0.6/examples/simple.aski")
+        concat!(env!("CARGO_MANIFEST_DIR"), "/encoder/design/v0.7/examples/simple.aski")
     ).expect("failed to read simple.aski");
 
     // 2. Parse it

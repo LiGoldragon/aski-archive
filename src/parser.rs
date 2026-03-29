@@ -235,6 +235,41 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
             .ignore_then(expr.clone())
             .map_with_span(|e, span| Spanned::new(Expr::StdOut(Box::new(e)), span));
 
+        // Struct field for construction: `FieldName(value)`
+        let struct_field_pair = pascal()
+            .then(
+                expr.clone()
+                    .delimited_by(tok(Token::LParen), tok(Token::RParen)),
+            );
+
+        // Struct construction: `TypeName(Field(val) Field(val) ...)`
+        let struct_construct = pascal()
+            .then(
+                struct_field_pair
+                    .separated_by(skip_newlines())
+                    .at_least(1)
+                    .delimited_by(tok(Token::LParen), tok(Token::RParen)),
+            )
+            .map_with_span(|(name, fields), span| {
+                let field_pairs: Vec<(String, Spanned<Expr>)> = fields
+                    .into_iter()
+                    .map(|(fname, val)| (fname, val))
+                    .collect();
+                Spanned::new(Expr::StructConstruct(name, field_pairs), span)
+            });
+
+        // Function call: `camelName(args...)` — matches function calls in expressions
+        let fn_call = camel()
+            .then(
+                expr.clone()
+                    .separated_by(skip_newlines())
+                    .allow_trailing()
+                    .delimited_by(tok(Token::LParen), tok(Token::RParen)),
+            )
+            .map_with_span(|(name, args), span| {
+                Spanned::new(Expr::FnCall(name, args), span)
+            });
+
         // Bare PascalCase — variant or type reference
         let pascal_bare = pascal()
             .map_with_span(|name, span| {
@@ -260,20 +295,32 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
             inline_eval,
             group,
             stdout,
+            struct_construct,
+            fn_call,
             pascal_bare,
             camel_bare,
         ));
 
-        // Dot access chain: `expr.name` or `expr.name(args)` (method call on result)
-        let dotted = atom
+        // Dot access chain: `expr.name` or `expr.name(args)` (method call with args)
+        let method_or_access = tok(Token::Dot)
+            .ignore_then(choice((pascal(), camel())))
             .then(
-                tok(Token::Dot)
-                    .ignore_then(choice((pascal(), camel())))
-                    .repeated(),
-            )
-            .foldl(|base, field| {
+                expr.clone()
+                    .separated_by(skip_newlines())
+                    .allow_trailing()
+                    .delimited_by(tok(Token::LParen), tok(Token::RParen))
+                    .or_not(),
+            );
+
+        let dotted = atom
+            .then(method_or_access.repeated())
+            .foldl(|base, (field, args)| {
                 let span = base.span.start..base.span.end + field.len() + 1;
-                Spanned::new(Expr::Access(Box::new(base), field), span)
+                if let Some(args) = args {
+                    Spanned::new(Expr::MethodCall(Box::new(base), field, args), span)
+                } else {
+                    Spanned::new(Expr::Access(Box::new(base), field), span)
+                }
             });
 
         // Binary operators with proper precedence (PEMDAS)
