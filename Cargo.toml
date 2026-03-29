@@ -10,6 +10,7 @@ cozo = { version = "0.7", features = ["requests"] }
 miette = { version = "7", features = ["fancy"] }
 ariadne = "0.4"
 serde_json = "1"
+rkyv = { version = "0.8", features = ["bytecheck"] }
 # Pin rayon to a version compatible with graph_builder 0.4.1
 rayon = "=1.10.0"
 

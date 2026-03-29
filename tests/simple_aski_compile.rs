@@ -1,7 +1,7 @@
 use std::io::Write;
 use std::process::Command;
 
-use aski::codegen::{generate_rust_from_db, generate_rust_from_ast};
+use aski::codegen::{CodegenConfig, generate_rust_from_db_with_config, generate_rust_from_ast_with_config};
 use aski::db::{create_db, insert_ast};
 use aski::parser::parse_source;
 
@@ -21,7 +21,8 @@ fn simple_aski_parses_stores_generates_compiles() {
     insert_ast(&db, &items).expect("failed to insert AST into db");
 
     // 4. Generate Rust code from DB (the correct path: source -> parse -> AST -> DB -> query -> codegen)
-    let rust_code = generate_rust_from_db(&db).expect("failed to generate Rust from DB");
+    let config = CodegenConfig { rkyv: false };
+    let rust_code = generate_rust_from_db_with_config(&db, &config).expect("failed to generate Rust from DB");
     assert!(rust_code.contains("pub enum Element"));
     assert!(rust_code.contains("pub struct Point"));
     assert!(rust_code.contains("pub fn add"));
@@ -65,9 +66,10 @@ fn generated_code_matches_expected_output() {
     let items = parse_source(&source).expect("failed to parse simple.aski");
 
     // Insert into CozoDB and generate from DB
+    let config = CodegenConfig { rkyv: false };
     let db = create_db().expect("failed to create db");
     insert_ast(&db, &items).expect("failed to insert AST into db");
-    let rust_code = generate_rust_from_db(&db).expect("failed to generate Rust from DB");
+    let rust_code = generate_rust_from_db_with_config(&db, &config).expect("failed to generate Rust from DB");
 
     // Verify key structures
     assert!(rust_code.contains("#[derive(Debug, Clone, Copy, PartialEq, Eq)]"));
@@ -101,7 +103,8 @@ fn ast_codegen_still_works() {
     ).expect("failed to read simple.aski");
 
     let items = parse_source(&source).expect("failed to parse simple.aski");
-    let rust_code = generate_rust_from_ast(&items);
+    let config = CodegenConfig { rkyv: false };
+    let rust_code = generate_rust_from_ast_with_config(&items, &config);
     assert!(rust_code.contains("pub enum Element"));
     assert!(rust_code.contains("fn main()"));
 }

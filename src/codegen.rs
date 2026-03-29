@@ -14,6 +14,37 @@ use cozo::DbInstance;
 use crate::ast::*;
 use crate::db;
 
+/// Controls what derives and features the generated Rust includes.
+#[derive(Clone, Debug)]
+pub struct CodegenConfig {
+    /// Include rkyv derives (Archive, Serialize, Deserialize) on types.
+    pub rkyv: bool,
+}
+
+impl Default for CodegenConfig {
+    fn default() -> Self {
+        Self { rkyv: true }
+    }
+}
+
+impl CodegenConfig {
+    pub fn enum_derives(&self) -> &str {
+        if self.rkyv {
+            "#[derive(Debug, Clone, Copy, PartialEq, Eq, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]\n"
+        } else {
+            "#[derive(Debug, Clone, Copy, PartialEq, Eq)]\n"
+        }
+    }
+
+    pub fn struct_derives(&self) -> &str {
+        if self.rkyv {
+            "#[derive(Debug, Clone, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]\n"
+        } else {
+            "#[derive(Debug, Clone)]\n"
+        }
+    }
+}
+
 // ═══════════════════════════════════════════════════════════════════
 // AST-based full code generation
 // ═══════════════════════════════════════════════════════════════════
@@ -21,10 +52,15 @@ use crate::db;
 /// Generate complete, compilable Rust source from parsed aski items.
 /// DEPRECATED: use generate_rust_from_db() instead — this bypasses CozoDB.
 pub fn generate_rust_from_ast(items: &[Spanned<Item>]) -> String {
+    generate_rust_from_ast_with_config(items, &CodegenConfig::default())
+}
+
+/// Like `generate_rust_from_ast` but with explicit codegen configuration.
+pub fn generate_rust_from_ast_with_config(items: &[Spanned<Item>], config: &CodegenConfig) -> String {
     let mut ctx = GlobalCtx::new(items);
     let mut out = String::new();
     for item in items {
-        gen_item(&mut out, &item.node, &mut ctx);
+        gen_item(&mut out, &item.node, &mut ctx, config);
     }
     out.push_str("fn main() {}\n");
     out
@@ -70,10 +106,10 @@ impl GlobalCtx {
     }
 }
 
-fn gen_item(out: &mut String, item: &Item, gctx: &mut GlobalCtx) {
+fn gen_item(out: &mut String, item: &Item, gctx: &mut GlobalCtx, config: &CodegenConfig) {
     match item {
-        Item::Domain(d) => gen_domain_item(out, d),
-        Item::Struct(s) => gen_struct_item(out, s),
+        Item::Domain(d) => gen_domain_item(out, d, config),
+        Item::Struct(s) => gen_struct_item(out, s, config),
         Item::Const(c) => gen_const_item(out, c),
         Item::Function(f) => gen_function_item(out, f, gctx),
         Item::Trait(t) => gen_trait_item(out, t),
@@ -83,8 +119,8 @@ fn gen_item(out: &mut String, item: &Item, gctx: &mut GlobalCtx) {
     }
 }
 
-fn gen_domain_item(out: &mut String, d: &DomainDecl) {
-    out.push_str("#[derive(Debug, Clone, Copy, PartialEq, Eq)]\n");
+fn gen_domain_item(out: &mut String, d: &DomainDecl, config: &CodegenConfig) {
+    out.push_str(config.enum_derives());
     out.push_str(&format!("pub enum {} {{\n", d.name));
     for v in &d.variants {
         if let Some(w) = &v.wraps {
@@ -96,8 +132,8 @@ fn gen_domain_item(out: &mut String, d: &DomainDecl) {
     out.push_str("}\n\n");
 }
 
-fn gen_struct_item(out: &mut String, s: &StructDecl) {
-    out.push_str("#[derive(Debug, Clone)]\n");
+fn gen_struct_item(out: &mut String, s: &StructDecl, config: &CodegenConfig) {
+    out.push_str(config.struct_derives());
     out.push_str(&format!("pub struct {} {{\n", s.name));
     for f in &s.fields {
         let rust_type = type_ref_to_rust(&f.type_ref);
@@ -632,6 +668,10 @@ fn format_float(v: f64) -> String {
 /// Generate complete, compilable Rust source by querying CozoDB.
 /// This is the primary codegen path — AST is never walked directly.
 pub fn generate_rust_from_db(db: &DbInstance) -> Result<String, String> {
+    generate_rust_from_db_with_config(db, &CodegenConfig::default())
+}
+
+pub fn generate_rust_from_db_with_config(db: &DbInstance, config: &CodegenConfig) -> Result<String, String> {
     // Build variant-to-domain map from DB for qualified references
     let variant_map = build_variant_map_from_db(db)?;
     let mut out = String::new();
@@ -641,8 +681,8 @@ pub fn generate_rust_from_db(db: &DbInstance) -> Result<String, String> {
 
     for (node_id, kind, name) in &nodes {
         match kind.as_str() {
-            "domain" => gen_domain_from_db(&mut out, db, &name)?,
-            "struct" => gen_struct_from_db(&mut out, db, &name)?,
+            "domain" => gen_domain_from_db(&mut out, db, &name, config)?,
+            "struct" => gen_struct_from_db(&mut out, db, &name, config)?,
             "const" => gen_const_from_db(&mut out, db, *node_id)?,
             "function" => gen_function_from_db(&mut out, db, *node_id, &name, &variant_map)?,
             "trait" => gen_trait_from_db(&mut out, db, *node_id, &name)?,
@@ -672,9 +712,9 @@ fn build_variant_map_from_db(db: &DbInstance) -> Result<HashMap<String, String>,
     Ok(map)
 }
 
-fn gen_domain_from_db(out: &mut String, db: &DbInstance, name: &str) -> Result<(), String> {
+fn gen_domain_from_db(out: &mut String, db: &DbInstance, name: &str, config: &CodegenConfig) -> Result<(), String> {
     let variants = db::query_domain_variants(db, name)?;
-    out.push_str("#[derive(Debug, Clone, Copy, PartialEq, Eq)]\n");
+    out.push_str(config.enum_derives());
     out.push_str(&format!("pub enum {name} {{\n"));
     for (_ord, vname, wraps) in &variants {
         if let Some(w) = wraps {
@@ -687,9 +727,9 @@ fn gen_domain_from_db(out: &mut String, db: &DbInstance, name: &str) -> Result<(
     Ok(())
 }
 
-fn gen_struct_from_db(out: &mut String, db: &DbInstance, name: &str) -> Result<(), String> {
+fn gen_struct_from_db(out: &mut String, db: &DbInstance, name: &str, config: &CodegenConfig) -> Result<(), String> {
     let fields = db::query_struct_fields(db, name)?;
-    out.push_str("#[derive(Debug, Clone)]\n");
+    out.push_str(config.struct_derives());
     out.push_str(&format!("pub struct {name} {{\n"));
     for (_ord, fname, ftype) in &fields {
         let rust_type = aski_type_to_rust(ftype);
@@ -1267,12 +1307,17 @@ fn emit_parsed_pattern(pat: &db::ParsedPattern, ctx: &DbExprCtx) -> String {
 
 /// Generate Rust code for all domains in the database.
 pub fn gen_domains(database: &DbInstance) -> Result<String, String> {
+    gen_domains_with_config(database, &CodegenConfig::default())
+}
+
+/// Like `gen_domains` but with explicit codegen configuration.
+pub fn gen_domains_with_config(database: &DbInstance, config: &CodegenConfig) -> Result<String, String> {
     let domains = db::query_nodes_by_kind(database, "domain")?;
     let mut output = String::new();
 
     for (_id, name) in &domains {
         let variants = db::query_domain_variants(database, name)?;
-        output.push_str("#[derive(Debug, Clone, Copy, PartialEq, Eq)]\n");
+        output.push_str(config.enum_derives());
         output.push_str(&format!("pub enum {name} {{\n"));
         for (_ord, vname, wraps) in &variants {
             if let Some(w) = wraps {
@@ -1289,12 +1334,17 @@ pub fn gen_domains(database: &DbInstance) -> Result<String, String> {
 
 /// Generate Rust code for all structs in the database.
 pub fn gen_structs(database: &DbInstance) -> Result<String, String> {
+    gen_structs_with_config(database, &CodegenConfig::default())
+}
+
+/// Like `gen_structs` but with explicit codegen configuration.
+pub fn gen_structs_with_config(database: &DbInstance, config: &CodegenConfig) -> Result<String, String> {
     let structs = db::query_nodes_by_kind(database, "struct")?;
     let mut output = String::new();
 
     for (_id, name) in &structs {
         let fields = db::query_struct_fields(database, name)?;
-        output.push_str("#[derive(Debug, Clone)]\n");
+        output.push_str(config.struct_derives());
         output.push_str(&format!("pub struct {name} {{\n"));
         for (_ord, fname, ftype) in &fields {
             let rust_type = aski_type_to_rust(ftype);

@@ -1,15 +1,16 @@
 use aski::db::{create_db, insert_ast};
-use aski::codegen::{gen_domains, gen_structs, gen_function_stubs};
+use aski::codegen::{CodegenConfig, gen_domains_with_config, gen_structs_with_config, gen_function_stubs};
 use aski::parser::parse_source;
 
 /// Helper: parse aski, insert into DB, generate Rust, return both
 fn aski_to_rust(aski_source: &str) -> (String, String, String) {
+    let config = CodegenConfig { rkyv: false };
     let db = create_db().unwrap();
     let items = parse_source(aski_source).unwrap();
     insert_ast(&db, &items).unwrap();
 
-    let domains = gen_domains(&db).unwrap_or_default();
-    let structs = gen_structs(&db).unwrap_or_default();
+    let domains = gen_domains_with_config(&db, &config).unwrap_or_default();
+    let structs = gen_structs_with_config(&db, &config).unwrap_or_default();
     let functions = gen_function_stubs(&db).unwrap_or_default();
     (domains, structs, functions)
 }
