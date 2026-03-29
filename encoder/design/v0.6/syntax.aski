@@ -105,8 +105,8 @@
 ;; One input
 [U32 | ^(@U32 * 2)]
 
-;; Two inputs
-[U32 U32 | ^(@U32_0 + @U32_1)]
+;; Two inputs — closure with named bindings
+[U32 U32 | Left.new(@U32) Right.new(@U32) ^(@Left + @Right)]
 
 ;; Closure capturing environment
 process(@Signs Vec{Sign}) Vec{Element} [
@@ -121,8 +121,8 @@ filter{@Display} (@Source Vec{@Display} @Predicate [@Display | Bool]) Vec{@Displ
 
 ;; Multi-line closure
 sort_by(@Signs Vec{Sign}) Vec{Sign} [
-  ^@Signs.sort [Sign Sign |
-    Ordering.new(@Sign_0.compare @Sign_1)
+  ^@Signs.sort [Sign Sign | Left.new(@Sign) Right.new(@Sign)
+    Ordering.new(@Left.compare @Right)
     ^@Ordering
   ]
 ]
@@ -145,13 +145,15 @@ sort_by(@Signs Vec{Sign}) Vec{Sign} [
 ;; Rust equivalent: fn longest<'a>(x: &'a str, y: &'a str) -> &'a str
 
 ;; Lifetime in a function — 'a is embedded in the type symbol
-longest(:'a_String :'a_String) :'a_String [
+StringPair{'a} { First :'a_String Second :'a_String }
+
+longest(@Pair :'a_StringPair) :'a_String [
   ;; Construct a Bool from a comparison expression
   ;; .new() creates an instance, [] evaluates inline
-  Bool.new([@String_0.len > @String_1.len])
+  Bool.new([@Pair.First.len > @Pair.Second.len])
   ;; Pattern match on @Bool — return the longer string
   ;; (True ...) and (False ...) are match arms on Bool's variants
-  ^(| @Bool (True) :@String_0 (False) :@String_1 |)
+  ^(| @Bool (True) :@Pair.First (False) :@Pair.Second |)
 ]
 
 ;; Lifetime in a struct — the struct borrows, doesn't own
@@ -184,15 +186,15 @@ transform{'a 'b} {'a 'b} (:'a String :'b String) :'a String [ ___ ]
 
 ;; Generator — yields values, body eventually ends
 fibonacci() Iterator{U64} [
-  U64_0.new(0)
-  U64_1.new(1)
-  >@U64_0
-  >@U64_1
+  Current.new(0)
+  Next.new(1)
+  >@Current
+  >@Next
   [|
-    U64_2.new([@U64_0 + @U64_1])
-    >@U64_2
-    U64_0.new(@U64_1)
-    U64_1.new(@U64_2)
+    Sum.new([@Current + @Next])
+    >@Sum
+    Current.new(@Next)
+    Next.new(@Sum)
   ]
 ]
 
@@ -712,10 +714,12 @@ Vec{Sign} [push(~Self Sign) [ ___ ]
            pop(~Self) Option{Sign} [ ___ ]]
 
 ;; Mutable parameter
-swap(~Sign ~Sign) [
-  Sign.new(@Sign_0)
-  ~@Sign_0.new(@Sign_1)
-  ~@Sign_1.new(@Sign)
+SignPair { First Sign Second Sign }
+
+swap(@Pair ~SignPair) [
+  Temp.new(@Pair.First)
+  ~@Pair.First.new(@Pair.Second)
+  ~@Pair.Second.new(@Temp)
 ]
 
 ;; Mutable borrow in struct
@@ -1012,8 +1016,8 @@ Map{String U32}                ;; Map parameterized by String and U32
 ;; 10. ^ >            return/yield (prefix — lowest)
 ;;
 ;; Examples:
-@F64_0 + @F64_1 * @F64_2      ;; means @F64_0 + (@F64_1 * @F64_2)
-(@F64_0 + @F64_1) * @F64_2    ;; explicit grouping overrides
+@Left + @Middle * @Right       ;; means @Left + (@Middle * @Right)
+(@Left + @Middle) * @Right     ;; explicit grouping overrides
 @Sign.element == Fire && @Sign.modality == Cardinal
 ^@Result?                      ;; ? binds tighter than ^
 
@@ -1051,7 +1055,7 @@ negate(@Value F64) F64 [
 ;; the compiler decides ownership/borrowing from context.
 ;;
 ;; Construction:    "hello" or String("hello")
-;; Concatenation:   @String_0 + @String_1
+;; Concatenation:   @First + @Second
 ;; Interpolation:   "$Name at [@Degree.to_string] degrees"
 ;;   - $Name is sugar for [@Name.to_string]
 ;;   - [...] inside a string evaluates and inlines the result
@@ -1186,9 +1190,9 @@ Point [
   ]
 
   distance(:Self @Other Point) F64 [
-    F64_0.new([(@Self.X - @Other.X) * (@Self.X - @Other.X)])
-    F64_1.new([(@Self.Y - @Other.Y) * (@Self.Y - @Other.Y)])
-    ^[@F64_0 + @F64_1].sqrt
+    DeltaX.new([(@Self.X - @Other.X) * (@Self.X - @Other.X)])
+    DeltaY.new([(@Self.Y - @Other.Y) * (@Self.Y - @Other.Y)])
+    ^[@DeltaX + @DeltaY].sqrt
   ]
 ]
 
