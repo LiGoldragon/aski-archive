@@ -67,17 +67,23 @@
           '';
         };
 
-        # Emacs package
+        # Emacs packages
         aski-mode = pkgs.emacsPackages.trivialBuild {
           pname = "aski-mode";
           version = "0.1.0";
           src = ./aski-mode.el;
         };
 
+        aski-ts-mode = pkgs.emacsPackages.trivialBuild {
+          pname = "aski-ts-mode";
+          version = "0.1.0";
+          src = ./aski-ts-mode.el;
+        };
+
       in {
         packages = {
           default = aski;
-          inherit aski tree-sitter-aski aski-mode;
+          inherit aski tree-sitter-aski aski-mode aski-ts-mode;
         };
 
         checks = {
