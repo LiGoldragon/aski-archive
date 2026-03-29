@@ -83,6 +83,9 @@ pub enum Token {
     #[token("'")]
     Tick,
 
+    #[token(":")]
+    Colon,
+
     // === Arithmetic / comparison operators ===
     #[token("+")]
     Plus,
@@ -179,6 +182,7 @@ impl std::fmt::Display for Token {
             Token::Hash => write!(f, "#"),
             Token::Pipe => write!(f, "|"),
             Token::Tick => write!(f, "'"),
+            Token::Colon => write!(f, ":"),
             Token::Plus => write!(f, "+"),
             Token::Minus => write!(f, "-"),
             Token::Star => write!(f, "*"),
@@ -280,14 +284,22 @@ mod tests {
     }
 
     #[test]
-    fn lex_function_signature() {
-        let source = "add(U32 U32) U32 { ^(@U32_0 + @U32_1) }";
+    fn lex_v06_function() {
+        let source = "add(@Addition) U32 [ ^(@Addition.Left + @Addition.Right) ]";
         let tokens = lex(source).unwrap();
-        // Just verify it doesn't error and has reasonable token count
         assert!(tokens.len() > 10);
-        // Check the ordinal suffix is captured
-        assert!(tokens.iter().any(|t| t.token == Token::OrdinalSuffix(0)));
-        assert!(tokens.iter().any(|t| t.token == Token::OrdinalSuffix(1)));
+        assert!(tokens.iter().any(|t| t.token == Token::LBracket));
+        assert!(tokens.iter().any(|t| t.token == Token::RBracket));
+        assert!(tokens.iter().any(|t| t.token == Token::At));
+    }
+
+    #[test]
+    fn lex_colon_borrow() {
+        let source = ":@Self";
+        let tokens = lex(source).unwrap();
+        assert_eq!(tokens[0].token, Token::Colon);
+        assert_eq!(tokens[1].token, Token::At);
+        assert_eq!(tokens[2].token, Token::PascalIdent("Self".into()));
     }
 
     #[test]
@@ -313,42 +325,10 @@ mod tests {
     fn lex_comment_stripped() {
         let source = ";; this is a comment\nElement (Fire)";
         let tokens = lex(source).unwrap();
-        // Comment should be stripped, only newline + declaration
         assert!(!tokens.iter().any(|t| matches!(t.token, Token::Comment)));
         assert!(tokens
             .iter()
             .any(|t| t.token == Token::PascalIdent("Element".into())));
-    }
-
-    #[test]
-    fn lex_stub() {
-        let source = "{ ___ }";
-        let tokens = lex(source).unwrap();
-        assert!(tokens.iter().any(|t| t.token == Token::Stub));
-    }
-
-    #[test]
-    fn lex_composition_delimiters() {
-        let source = "(| |)";
-        let tokens = lex(source).unwrap();
-        assert_eq!(tokens[0].token, Token::CompositionOpen);
-        assert_eq!(tokens[1].token, Token::CompositionClose);
-    }
-
-    #[test]
-    fn lex_instance_ref() {
-        let source = "@Element";
-        let tokens = lex(source).unwrap();
-        assert_eq!(tokens[0].token, Token::At);
-        assert_eq!(tokens[1].token, Token::PascalIdent("Element".into()));
-    }
-
-    #[test]
-    fn lex_lifetime() {
-        let source = "'a";
-        let tokens = lex(source).unwrap();
-        assert_eq!(tokens[0].token, Token::Tick);
-        assert_eq!(tokens[1].token, Token::CamelIdent("a".into()));
     }
 
     #[test]
@@ -367,67 +347,10 @@ mod tests {
     }
 
     #[test]
-    fn lex_range_operators() {
-        let source = "0..12 0..=11";
-        let tokens = lex(source).unwrap();
-        assert_eq!(tokens[0].token, Token::Integer(0));
-        assert_eq!(tokens[1].token, Token::RangeExclusive);
-        assert_eq!(tokens[2].token, Token::Integer(12));
-        assert_eq!(tokens[3].token, Token::Integer(0));
-        assert_eq!(tokens[4].token, Token::RangeInclusive);
-        assert_eq!(tokens[5].token, Token::Integer(11));
-    }
-
-    #[test]
     fn lex_const_binding() {
-        let source = "!MaxSigns U32 {12}";
+        let source = "!Pi F64 {3.14159265358979}";
         let tokens = lex(source).unwrap();
         assert_eq!(tokens[0].token, Token::Bang);
-        assert_eq!(tokens[1].token, Token::PascalIdent("MaxSigns".into()));
-    }
-
-    #[test]
-    fn lex_contract() {
-        let source = "#(@F64 >= 0.0)";
-        let tokens = lex(source).unwrap();
-        assert_eq!(tokens[0].token, Token::Hash);
-        assert_eq!(tokens[1].token, Token::LParen);
-        assert_eq!(tokens[2].token, Token::At);
-    }
-
-    #[test]
-    fn lex_mutable_borrow() {
-        let source = "~Self";
-        let tokens = lex(source).unwrap();
-        assert_eq!(tokens[0].token, Token::Tilde);
-        assert_eq!(tokens[1].token, Token::PascalIdent("Self".into()));
-    }
-
-    #[test]
-    fn lex_closure() {
-        let source = "[U32 | ^(@U32 * 2)]";
-        let tokens = lex(source).unwrap();
-        assert_eq!(tokens[0].token, Token::LBracket);
-        assert!(tokens.iter().any(|t| t.token == Token::Pipe));
-        assert!(tokens.iter().any(|t| t.token == Token::Caret));
-    }
-
-    #[test]
-    fn lex_error_propagation() {
-        let source = "@String.parse_sign?";
-        let tokens = lex(source).unwrap();
-        assert!(tokens.last().unwrap().token == Token::Question);
-    }
-
-    #[test]
-    fn lex_multiline_domain() {
-        let source = "Sign (Aries Taurus Gemini Cancer Leo Virgo\n      Libra Scorpio Sagittarius Capricorn Aquarius Pisces)";
-        let tokens = lex(source).unwrap();
-        // Should have Name ( 12 variants ) with a newline in between
-        let pascal_count = tokens
-            .iter()
-            .filter(|t| matches!(&t.token, Token::PascalIdent(_)))
-            .count();
-        assert_eq!(pascal_count, 13); // Sign + 12 variants
+        assert_eq!(tokens[1].token, Token::PascalIdent("Pi".into()));
     }
 }

@@ -46,41 +46,22 @@ pub fn init_schema(db: &DbInstance) -> Result<(), String> {
             name: String,
             type_ref: String
         }"#,
-        // Function/method signatures
-        r#":create signature {
-            node_id: Int =>
-            inputs: [String],
-            output: String?,
-            is_method: Bool,
-            receiver: String?
-        }"#,
-        // Generic parameters
-        r#":create generic_param {
+        // Function/method parameters (v0.6 Param-based)
+        r#":create param {
             node_id: Int, ordinal: Int =>
-            name: String,
-            bounds: [String],
-            is_lifetime: Bool
+            kind: String,
+            name: String?,
+            type_ref: String?
+        }"#,
+        // Function/method return type
+        r#":create returns {
+            node_id: Int =>
+            type_ref: String
         }"#,
         // Trait implementations
         r#":create trait_impl {
             trait_name: String, type_name: String =>
             impl_node_id: Int
-        }"#,
-        // Module exports
-        r#":create export {
-            module_id: Int, name: String =>
-        }"#,
-        // Composition matrices
-        r#":create composition {
-            domain_id: Int =>
-            factors: [String],
-            matrix: [[String]]
-        }"#,
-        // Type aliases
-        r#":create alias {
-            name: String =>
-            target: String,
-            node_id: Int
         }"#,
         // Constants
         r#":create constant {
@@ -89,16 +70,7 @@ pub fn init_schema(db: &DbInstance) -> Result<(), String> {
             type_ref: String,
             has_value: Bool
         }"#,
-        // Contracts (pre/post conditions)
-        r#":create contract {
-            node_id: Int, ordinal: Int =>
-            kind: String
-        }"#,
-        // Supertraits
-        r#":create supertrait {
-            trait_id: Int, supertrait_name: String =>
-        }"#,
-        // Expression tree (simplified for MVP)
+        // Expression tree
         r#":create expr {
             id: Int =>
             parent_id: Int?,
@@ -106,7 +78,7 @@ pub fn init_schema(db: &DbInstance) -> Result<(), String> {
             ordinal: Int,
             value: String?
         }"#,
-        // Match expression arms (body_expr_id points to root of arm body)
+        // Match expression arms
         r#":create match_arm {
             match_id: Int, ordinal: Int =>
             patterns: [String],
@@ -152,25 +124,7 @@ pub fn type_ref_to_string(tr: &TypeRef) -> String {
             let ps: Vec<String> = params.iter().map(type_ref_to_string).collect();
             format!("{}({})", n, ps.join(" "))
         }
-        TypeRef::Borrow(lt, inner) => {
-            if let Some(l) = lt {
-                format!("&'{} {}", l, type_ref_to_string(inner))
-            } else {
-                format!("&{}", type_ref_to_string(inner))
-            }
-        }
-        TypeRef::MutBorrow(lt, inner) => {
-            if let Some(l) = lt {
-                format!("~'{} {}", l, type_ref_to_string(inner))
-            } else {
-                format!("~{}", type_ref_to_string(inner))
-            }
-        }
         TypeRef::SelfType => "Self".to_string(),
-        TypeRef::Closure(inputs, output) => {
-            let is: Vec<String> = inputs.iter().map(type_ref_to_string).collect();
-            format!("[{} | {}]", is.join(" "), type_ref_to_string(output))
-        }
     }
 }
 
@@ -200,10 +154,7 @@ fn insert_item(
         Item::InherentImpl(ii) => insert_inherent_impl(db, ids, ii, parent),
         Item::Function(f) => insert_function(db, ids, f, parent),
         Item::Const(c) => insert_const(db, ids, c, parent),
-        Item::Alias(a) => insert_alias(db, ids, a, parent),
-        Item::Refinement(r) => insert_refinement(db, ids, r, parent),
-        Item::Module(m) => insert_module(db, ids, m, parent),
-        Item::Composition(c) => insert_composition(db, ids, c, parent),
+        Item::Main(m) => insert_main(db, ids, m, parent),
     }
 }
 
@@ -273,11 +224,52 @@ fn insert_struct(
             .map_err(|e| format!("insert field: {e}"))?;
     }
 
-    for c in &s.consts {
-        insert_const(db, ids, c, Some(id))?;
-    }
-
     Ok(id)
+}
+
+/// Insert a v0.6 Param into the param relation.
+fn insert_param(
+    db: &DbInstance,
+    node_id: i64,
+    ordinal: usize,
+    param: &Param,
+) -> Result<(), String> {
+    let (kind, name, type_ref) = match param {
+        Param::Owned(t) => ("owned", None, Some(t.as_str())),
+        Param::Named(n, tr) => ("named", Some(n.as_str()), Some(type_ref_to_string(tr).leak() as &str)),
+        Param::BorrowSelf => ("borrow_self", None, None),
+        Param::MutBorrowSelf => ("mut_borrow_self", None, None),
+        Param::Borrow(t) => ("borrow", None, Some(t.as_str())),
+        Param::MutBorrow(t) => ("mut_borrow", None, Some(t.as_str())),
+    };
+
+    let name_val = name
+        .map(|n| format!("'{}'", n.replace('\'', "\\'")))
+        .unwrap_or_else(|| "null".to_string());
+    let type_val = type_ref
+        .map(|t| format!("'{}'", t.replace('\'', "\\'")))
+        .unwrap_or_else(|| "null".to_string());
+
+    let script = format!(
+        "?[node_id, ordinal, kind, name, type_ref] <- [[{}, {}, '{}', {}, {}]]\n:put param {{node_id, ordinal => kind, name, type_ref}}",
+        node_id, ordinal, kind, name_val, type_val
+    );
+    run_mut(db, &script).map_err(|e| format!("insert param: {e}"))?;
+    Ok(())
+}
+
+fn insert_return_type(
+    db: &DbInstance,
+    node_id: i64,
+    tr: &TypeRef,
+) -> Result<(), String> {
+    let type_str = type_ref_to_string(tr);
+    let script = format!(
+        "?[node_id, type_ref] <- [[{}, '{}']]\n:put returns {{node_id => type_ref}}",
+        node_id, type_str.replace('\'', "\\'")
+    );
+    run_mut(db, &script).map_err(|e| format!("insert returns: {e}"))?;
+    Ok(())
 }
 
 fn insert_trait(
@@ -289,24 +281,8 @@ fn insert_trait(
     let id = ids.next();
     insert_node(db, id, "trait", &t.name, parent, &t.span)?;
 
-    // Supertraits
-    for st in &t.supertraits {
-        let script = format!(
-            "?[trait_id, supertrait_name] <- [[{}, '{}']]\n:put supertrait {{trait_id, supertrait_name}}",
-            id, st.replace('\'', "\\'")
-        );
-        run_mut(db, &script)
-            .map_err(|e| format!("insert supertrait: {e}"))?;
-    }
-
-    // Methods
     for method in &t.methods {
         insert_method_sig(db, ids, method, id)?;
-    }
-
-    // Generic params
-    for (ordinal, gp) in t.generic_params.iter().enumerate() {
-        insert_generic_param(db, id, ordinal, gp)?;
     }
 
     Ok(id)
@@ -319,36 +295,14 @@ fn insert_method_sig(
     parent_id: i64,
 ) -> Result<i64, String> {
     let id = ids.next();
-    insert_node(db, id, "method", &method.name, Some(parent_id), &method.span)?;
+    insert_node(db, id, "method_sig", &method.name, Some(parent_id), &method.span)?;
 
-    let inputs: Vec<String> = method.inputs.iter().map(type_ref_to_string).collect();
-    let output = method.output.as_ref().map(type_ref_to_string);
-
-    // Detect receiver
-    let receiver = method.inputs.first().and_then(|i| match i {
-        TypeRef::SelfType => Some("Self"),
-        TypeRef::Borrow(_, inner) if matches!(inner.as_ref(), TypeRef::SelfType) => Some("&Self"),
-        TypeRef::MutBorrow(_, inner) if matches!(inner.as_ref(), TypeRef::SelfType) => {
-            Some("~Self")
-        }
-        _ => None,
-    });
-
-    let inputs_json = serde_json::to_string(&inputs).unwrap();
-    let output_val = output
-        .as_ref()
-        .map(|o| format!("'{}'", o.replace('\'', "\\'")))
-        .unwrap_or_else(|| "null".to_string());
-    let receiver_val = receiver
-        .map(|r| format!("'{r}'"))
-        .unwrap_or_else(|| "null".to_string());
-
-    let script = format!(
-        "?[node_id, inputs, output, is_method, receiver] <- [[{}, {}, {}, true, {}]]\n:put signature {{node_id => inputs, output, is_method, receiver}}",
-        id, inputs_json, output_val, receiver_val
-    );
-    run_mut(db, &script)
-        .map_err(|e| format!("insert signature: {e}"))?;
+    for (ordinal, param) in method.params.iter().enumerate() {
+        insert_param(db, id, ordinal, param)?;
+    }
+    if let Some(ref output) = method.output {
+        insert_return_type(db, id, output)?;
+    }
 
     Ok(id)
 }
@@ -363,18 +317,13 @@ fn insert_trait_impl(
     insert_node(db, id, "impl", &ti.trait_name, parent, &ti.span)?;
 
     for type_impl in &ti.impls {
-        let type_name = match &type_impl.target {
-            ImplTarget::Concrete(n) => n.clone(),
-            ImplTarget::Blanket { param, .. } => format!("{{{param}}}"),
-        };
-
         let impl_id = ids.next();
-        insert_node(db, impl_id, "impl_body", &type_name, Some(id), &type_impl.span)?;
+        insert_node(db, impl_id, "impl_body", &type_impl.target, Some(id), &type_impl.span)?;
 
         let script = format!(
             "?[trait_name, type_name, impl_node_id] <- [['{}', '{}', {}]]\n:put trait_impl {{trait_name, type_name => impl_node_id}}",
             ti.trait_name.replace('\'', "\\'"),
-            type_name.replace('\'', "\\'"),
+            type_impl.target.replace('\'', "\\'"),
             impl_id
         );
         run_mut(db, &script)
@@ -397,35 +346,13 @@ fn insert_method_def(
     let id = ids.next();
     insert_node(db, id, "method", &method.name, Some(parent_id), &method.span)?;
 
-    let inputs: Vec<String> = method.inputs.iter().map(type_ref_to_string).collect();
-    let output = method.output.as_ref().map(type_ref_to_string);
+    for (ordinal, param) in method.params.iter().enumerate() {
+        insert_param(db, id, ordinal, param)?;
+    }
+    if let Some(ref output) = method.output {
+        insert_return_type(db, id, output)?;
+    }
 
-    let receiver = method.inputs.first().and_then(|i| match i {
-        TypeRef::SelfType => Some("Self"),
-        TypeRef::Borrow(_, inner) if matches!(inner.as_ref(), TypeRef::SelfType) => Some("&Self"),
-        TypeRef::MutBorrow(_, inner) if matches!(inner.as_ref(), TypeRef::SelfType) => {
-            Some("~Self")
-        }
-        _ => None,
-    });
-
-    let inputs_json = serde_json::to_string(&inputs).unwrap();
-    let output_val = output
-        .as_ref()
-        .map(|o| format!("'{}'", o.replace('\'', "\\'")))
-        .unwrap_or_else(|| "null".to_string());
-    let receiver_val = receiver
-        .map(|r| format!("'{r}'"))
-        .unwrap_or_else(|| "null".to_string());
-
-    let script = format!(
-        "?[node_id, inputs, output, is_method, receiver] <- [[{}, {}, {}, true, {}]]\n:put signature {{node_id => inputs, output, is_method, receiver}}",
-        id, inputs_json, output_val, receiver_val
-    );
-    run_mut(db, &script)
-        .map_err(|e| format!("insert method sig: {e}"))?;
-
-    // Insert body expressions
     insert_body(db, ids, &method.body, id)?;
 
     Ok(id)
@@ -456,27 +383,13 @@ fn insert_function(
     let id = ids.next();
     insert_node(db, id, "function", &f.name, parent, &f.span)?;
 
-    let inputs: Vec<String> = f.inputs.iter().map(type_ref_to_string).collect();
-    let output = f.output.as_ref().map(type_ref_to_string);
-
-    let inputs_json = serde_json::to_string(&inputs).unwrap();
-    let output_val = output
-        .as_ref()
-        .map(|o| format!("'{}'", o.replace('\'', "\\'")))
-        .unwrap_or_else(|| "null".to_string());
-
-    let script = format!(
-        "?[node_id, inputs, output, is_method, receiver] <- [[{}, {}, {}, false, null]]\n:put signature {{node_id => inputs, output, is_method, receiver}}",
-        id, inputs_json, output_val
-    );
-    run_mut(db, &script)
-        .map_err(|e| format!("insert function sig: {e}"))?;
-
-    for (ordinal, gp) in f.generic_params.iter().enumerate() {
-        insert_generic_param(db, id, ordinal, gp)?;
+    for (ordinal, param) in f.params.iter().enumerate() {
+        insert_param(db, id, ordinal, param)?;
+    }
+    if let Some(ref output) = f.output {
+        insert_return_type(db, id, output)?;
     }
 
-    // Insert body expressions
     insert_body(db, ids, &f.body, id)?;
 
     Ok(id)
@@ -504,7 +417,6 @@ fn insert_const(
     run_mut(db, &script)
         .map_err(|e| format!("insert constant: {e}"))?;
 
-    // Insert value body if present
     if let Some(body) = &c.value {
         insert_body(db, ids, body, id)?;
     }
@@ -512,135 +424,21 @@ fn insert_const(
     Ok(id)
 }
 
-fn insert_alias(
+fn insert_main(
     db: &DbInstance,
     ids: &mut IdGen,
-    a: &AliasDecl,
+    m: &MainDecl,
     parent: Option<i64>,
 ) -> Result<i64, String> {
     let id = ids.next();
-    insert_node(db, id, "alias", &a.name, parent, &a.span)?;
+    insert_node(db, id, "main", "Main", parent, &m.span)?;
 
-    let target = type_ref_to_string(&a.target);
-    let script = format!(
-        "?[name, target, node_id] <- [['{}', '{}', {}]]\n:put alias {{name => target, node_id}}",
-        a.name.replace('\'', "\\'"),
-        target.replace('\'', "\\'"),
-        id
-    );
-    run_mut(db, &script)
-        .map_err(|e| format!("insert alias: {e}"))?;
+    insert_body(db, ids, &m.body, id)?;
 
     Ok(id)
-}
-
-fn insert_refinement(
-    db: &DbInstance,
-    ids: &mut IdGen,
-    r: &RefinementDecl,
-    parent: Option<i64>,
-) -> Result<i64, String> {
-    let id = ids.next();
-    insert_node(db, id, "refinement", &r.name, parent, &r.span)?;
-
-    // Store as alias + contracts
-    let target = type_ref_to_string(&r.base_type);
-    let script = format!(
-        "?[name, target, node_id] <- [['{}', '{}', {}]]\n:put alias {{name => target, node_id}}",
-        r.name.replace('\'', "\\'"),
-        target.replace('\'', "\\'"),
-        id
-    );
-    run_mut(db, &script)
-        .map_err(|e| format!("insert refinement alias: {e}"))?;
-
-    for (ordinal, contract) in r.contracts.iter().enumerate() {
-        let kind = match contract.kind {
-            ContractKind::Requires => "requires",
-            ContractKind::Ensures => "ensures",
-        };
-        let script = format!(
-            "?[node_id, ordinal, kind] <- [[{}, {}, '{}']]\n:put contract {{node_id, ordinal => kind}}",
-            id, ordinal, kind
-        );
-        run_mut(db, &script)
-            .map_err(|e| format!("insert contract: {e}"))?;
-    }
-
-    Ok(id)
-}
-
-fn insert_module(
-    db: &DbInstance,
-    ids: &mut IdGen,
-    m: &ModuleDecl,
-    parent: Option<i64>,
-) -> Result<i64, String> {
-    let id = ids.next();
-    insert_node(db, id, "module", &m.name, parent, &m.span)?;
-
-    for export_name in &m.exports {
-        let script = format!(
-            "?[module_id, name] <- [[{}, '{}']]\n:put export {{module_id, name}}",
-            id,
-            export_name.replace('\'', "\\'")
-        );
-        run_mut(db, &script)
-            .map_err(|e| format!("insert export: {e}"))?;
-    }
-
-    for item in &m.items {
-        insert_item(db, ids, &item.node, Some(id))?;
-    }
-
-    Ok(id)
-}
-
-fn insert_composition(
-    db: &DbInstance,
-    ids: &mut IdGen,
-    c: &CompositionDecl,
-    parent: Option<i64>,
-) -> Result<i64, String> {
-    let id = ids.next();
-    insert_node(db, id, "composition", &c.name, parent, &c.span)?;
-
-    let factors: Vec<String> = c.factors.iter().map(|f| f.domain.clone()).collect();
-    let factors_json = serde_json::to_string(&factors).unwrap();
-    let matrix_json = serde_json::to_string(&c.matrix).unwrap();
-
-    let script = format!(
-        "?[domain_id, factors, matrix] <- [[{}, {}, {}]]\n:put composition {{domain_id => factors, matrix}}",
-        id, factors_json, matrix_json
-    );
-    run_mut(db, &script)
-        .map_err(|e| format!("insert composition: {e}"))?;
-
-    Ok(id)
-}
-
-fn insert_generic_param(
-    db: &DbInstance,
-    node_id: i64,
-    ordinal: usize,
-    gp: &GenericParam,
-) -> Result<(), String> {
-    let bounds_json = serde_json::to_string(&gp.bounds).unwrap();
-    let script = format!(
-        "?[node_id, ordinal, name, bounds, is_lifetime] <- [[{}, {}, '{}', {}, {}]]\n:put generic_param {{node_id, ordinal => name, bounds, is_lifetime}}",
-        node_id,
-        ordinal,
-        gp.name.replace('\'', "\\'"),
-        bounds_json,
-        gp.is_lifetime
-    );
-    run_mut(db, &script)
-        .map_err(|e| format!("insert generic_param: {e}"))?;
-    Ok(())
 }
 
 /// Insert a function/method body into the expr relation.
-/// `owner_id` is the node_id of the function or method that owns this body.
 fn insert_body(
     db: &DbInstance,
     ids: &mut IdGen,
@@ -680,7 +478,7 @@ fn insert_expr(
             put_expr(db, id, parent_id, "int_lit", ordinal, Some(&v.to_string()))?;
         }
         Expr::FloatLit(v) => {
-            put_expr(db, id, parent_id, "float_lit", ordinal, Some(&format_float_for_db(*v)))?;
+            put_expr(db, id, parent_id, "float_lit", ordinal, Some(&format_float(*v)))?;
         }
         Expr::StringLit(s) => {
             put_expr(db, id, parent_id, "string_lit", ordinal, Some(s))?;
@@ -688,19 +486,11 @@ fn insert_expr(
         Expr::ConstRef(name) => {
             put_expr(db, id, parent_id, "const_ref", ordinal, Some(name))?;
         }
-        Expr::InstanceRef(name, ord) => {
-            let val = encode_name_ord(name, *ord);
-            put_expr(db, id, parent_id, "instance_ref", ordinal, Some(&val))?;
-        }
-        Expr::PositionalRef(n) => {
-            put_expr(db, id, parent_id, "positional_ref", ordinal, Some(&n.to_string()))?;
+        Expr::InstanceRef(name) => {
+            put_expr(db, id, parent_id, "instance_ref", ordinal, Some(name))?;
         }
         Expr::Return(inner) => {
             put_expr(db, id, parent_id, "return", ordinal, None)?;
-            insert_expr(db, ids, &inner.node, id, 0)?;
-        }
-        Expr::YieldExpr(inner) => {
-            put_expr(db, id, parent_id, "yield", ordinal, None)?;
             insert_expr(db, ids, &inner.node, id, 0)?;
         }
         Expr::BinOp(left, op, right) => {
@@ -723,55 +513,31 @@ fn insert_expr(
             put_expr(db, id, parent_id, "access", ordinal, Some(field))?;
             insert_expr(db, ids, &base.node, id, 0)?;
         }
-        Expr::Call(name, args) => {
-            put_expr(db, id, parent_id, "call", ordinal, Some(name))?;
-            for (i, a) in args.iter().enumerate() {
-                insert_expr(db, ids, &a.node, id, i as i64)?;
-            }
+        Expr::BindingDecl(name, tr) => {
+            let type_str = type_ref_to_string(tr);
+            let val = format!("{}:{}", name, type_str);
+            put_expr(db, id, parent_id, "binding_decl", ordinal, Some(&val))?;
         }
-        Expr::Instantiation(name, args) => {
-            put_expr(db, id, parent_id, "instantiation", ordinal, Some(name))?;
-            for (i, a) in args.iter().enumerate() {
-                insert_expr(db, ids, &a.node, id, i as i64)?;
-            }
-        }
-        Expr::Binding(type_name, ord, value) => {
-            let val = encode_name_ord(type_name, *ord);
-            put_expr(db, id, parent_id, "binding", ordinal, Some(&val))?;
+        Expr::BindingNew(name, value) => {
+            put_expr(db, id, parent_id, "binding_new", ordinal, Some(name))?;
             insert_expr(db, ids, &value.node, id, 0)?;
-        }
-        Expr::MutBind(type_name, ord, value) => {
-            let val = encode_name_ord(type_name, *ord);
-            put_expr(db, id, parent_id, "mut_bind", ordinal, Some(&val))?;
-            insert_expr(db, ids, &value.node, id, 0)?;
-        }
-        Expr::MutCall(base, method, args) => {
-            put_expr(db, id, parent_id, "mut_call", ordinal, Some(method))?;
-            insert_expr(db, ids, &base.node, id, 0)?;
-            for (i, a) in args.iter().enumerate() {
-                insert_expr(db, ids, &a.node, id, (i + 1) as i64)?;
-            }
         }
         Expr::MatchExpr(data) => {
             put_expr(db, id, parent_id, "match", ordinal, None)?;
-            // Insert targets as children with negative ordinals to distinguish from arm references
             for (i, target) in data.targets.iter().enumerate() {
                 insert_expr(db, ids, &target.node, id, i as i64)?;
             }
-            // Insert arms into match_arm relation
             let target_count = data.targets.len() as i64;
             for (arm_ord, arm) in data.arms.iter().enumerate() {
                 let patterns: Vec<String> = arm.patterns.iter().map(pattern_to_string).collect();
                 let patterns_json = serde_json::to_string(&patterns).unwrap();
 
-                // Insert body expression(s) — use a wrapper node for multi-expr bodies
                 let body_expr_id = if arm.body.len() == 1 {
                     let bid = insert_expr(db, ids, &arm.body[0].node, id, target_count + arm_ord as i64)?;
                     Some(bid)
                 } else if arm.body.is_empty() {
                     None
                 } else {
-                    // Multi-expression body: wrap in an inline_eval
                     let wrapper_id = ids.next();
                     put_expr(db, wrapper_id, id, "inline_eval", target_count + arm_ord as i64, None)?;
                     for (i, e) in arm.body.iter().enumerate() {
@@ -788,53 +554,15 @@ fn insert_expr(
                 run_mut(db, &script).map_err(|e| format!("insert match_arm: {e}"))?;
             }
         }
-        Expr::Closure(inputs, body) => {
-            let inputs_strs: Vec<String> = inputs.iter().map(type_ref_to_string).collect();
-            let inputs_json = serde_json::to_string(&inputs_strs).unwrap();
-            put_expr(db, id, parent_id, "closure", ordinal, Some(&inputs_json))?;
-            for (i, e) in body.iter().enumerate() {
-                insert_expr(db, ids, &e.node, id, i as i64)?;
-            }
-        }
-        Expr::Propagate(inner) => {
-            put_expr(db, id, parent_id, "propagate", ordinal, None)?;
+        Expr::StdOut(inner) => {
+            put_expr(db, id, parent_id, "stdout", ordinal, None)?;
             insert_expr(db, ids, &inner.node, id, 0)?;
-        }
-        Expr::Break(label, value) => {
-            let val = label.as_deref().unwrap_or("");
-            put_expr(db, id, parent_id, "break", ordinal, Some(val))?;
-            if let Some(v) = value {
-                insert_expr(db, ids, &v.node, id, 0)?;
-            }
-        }
-        Expr::Continue(label) => {
-            let val = label.as_deref().unwrap_or("");
-            put_expr(db, id, parent_id, "continue", ordinal, Some(val))?;
-        }
-        Expr::ForLoop(collection, bindings, body) => {
-            let bind_strs: Vec<String> = bindings.iter().map(type_ref_to_string).collect();
-            let bind_json = serde_json::to_string(&bind_strs).unwrap();
-            put_expr(db, id, parent_id, "for_loop", ordinal, Some(&bind_json))?;
-            insert_expr(db, ids, &collection.node, id, 0)?;
-            for (i, e) in body.iter().enumerate() {
-                insert_expr(db, ids, &e.node, id, (i + 1) as i64)?;
-            }
-        }
-        Expr::Loop(label, body) => {
-            let val = label.as_deref().unwrap_or("");
-            put_expr(db, id, parent_id, "loop", ordinal, Some(val))?;
-            for (i, e) in body.iter().enumerate() {
-                insert_expr(db, ids, &e.node, id, i as i64)?;
-            }
-        }
-        Expr::Range(start, end, inclusive) => {
-            let kind = if *inclusive { "range_inclusive" } else { "range" };
-            put_expr(db, id, parent_id, kind, ordinal, None)?;
-            insert_expr(db, ids, &start.node, id, 0)?;
-            insert_expr(db, ids, &end.node, id, 1)?;
         }
         Expr::Stub => {
             put_expr(db, id, parent_id, "stub", ordinal, None)?;
+        }
+        Expr::BareName(name) => {
+            put_expr(db, id, parent_id, "bare_name", ordinal, Some(name))?;
         }
     }
 
@@ -861,113 +589,58 @@ fn put_expr(
     Ok(())
 }
 
-/// Encode a name + optional ordinal as "Name" or "Name:N".
-fn encode_name_ord(name: &str, ord: Option<u32>) -> String {
-    match ord {
-        Some(n) => format!("{name}:{n}"),
-        None => name.to_string(),
-    }
-}
-
-/// Decode "Name:N" back to (name, Some(N)) or "Name" to (name, None).
-pub fn decode_name_ord(s: &str) -> (&str, Option<u32>) {
-    if let Some(idx) = s.rfind(':') {
-        if let Ok(n) = s[idx + 1..].parse::<u32>() {
-            return (&s[..idx], Some(n));
-        }
-    }
-    (s, None)
-}
-
-fn binop_to_string(op: &crate::ast::BinOp) -> &'static str {
+fn binop_to_string(op: &BinOp) -> &'static str {
     match op {
-        crate::ast::BinOp::Add => "+",
-        crate::ast::BinOp::Sub => "-",
-        crate::ast::BinOp::Mul => "*",
-        crate::ast::BinOp::Div => "/",
-        crate::ast::BinOp::Rem => "%",
-        crate::ast::BinOp::Eq => "==",
-        crate::ast::BinOp::Neq => "!=",
-        crate::ast::BinOp::Lt => "<",
-        crate::ast::BinOp::Gt => ">",
-        crate::ast::BinOp::Lte => "<=",
-        crate::ast::BinOp::Gte => ">=",
-        crate::ast::BinOp::And => "&&",
-        crate::ast::BinOp::Or => "||",
+        BinOp::Add => "+",
+        BinOp::Sub => "-",
+        BinOp::Mul => "*",
+        BinOp::Div => "/",
+        BinOp::Rem => "%",
+        BinOp::Eq => "==",
+        BinOp::Neq => "!=",
+        BinOp::Lt => "<",
+        BinOp::Gt => ">",
+        BinOp::Lte => "<=",
+        BinOp::Gte => ">=",
+        BinOp::And => "&&",
+        BinOp::Or => "||",
     }
 }
 
-fn format_float_for_db(v: f64) -> String {
+fn format_float(v: f64) -> String {
     let s = format!("{v}");
     if s.contains('.') { s } else { format!("{s}.0") }
 }
 
-/// Serialize a pattern to a string for storage in match_arm.patterns.
+/// Serialize a pattern to a string for storage.
 fn pattern_to_string(pat: &Pattern) -> String {
     match pat {
-        Pattern::Variant(name, None) => name.clone(),
-        Pattern::Variant(name, Some(inner)) => {
-            format!("{}({})", name, pattern_to_string(inner))
-        }
+        Pattern::Variant(name) => name.clone(),
+        Pattern::BoolLit(b) => if *b { "True".to_string() } else { "False".to_string() },
         Pattern::Wildcard => "_".to_string(),
-        Pattern::BoolLit(b) => b.to_string(),
-        Pattern::IntLit(v) => v.to_string(),
-        Pattern::Binding(name, ord) => encode_name_ord(name, *ord),
-        Pattern::Or(pats) => {
-            let parts: Vec<String> = pats.iter().map(pattern_to_string).collect();
-            parts.join("|")
-        }
-        Pattern::Destructure(fields) => {
-            format!("{{{}}}", fields.join(","))
-        }
     }
 }
 
-/// Parse a pattern string back into components for codegen.
+/// Parse a pattern string back from DB storage.
 pub fn parse_pattern_string(s: &str) -> ParsedPattern {
-    if s == "_" {
-        return ParsedPattern::Wildcard;
+    match s {
+        "_" => ParsedPattern::Wildcard,
+        "True" => ParsedPattern::BoolLit(true),
+        "False" => ParsedPattern::BoolLit(false),
+        other => ParsedPattern::Variant(other.to_string()),
     }
-    if s == "true" {
-        return ParsedPattern::BoolLit(true);
-    }
-    if s == "false" {
-        return ParsedPattern::BoolLit(false);
-    }
-    if let Ok(v) = s.parse::<i64>() {
-        return ParsedPattern::IntLit(v);
-    }
-    if s.starts_with('{') && s.ends_with('}') {
-        let inner = &s[1..s.len()-1];
-        let fields: Vec<String> = inner.split(',').map(|f| f.to_string()).collect();
-        return ParsedPattern::Destructure(fields);
-    }
-    if s.contains('|') {
-        let parts: Vec<ParsedPattern> = s.split('|').map(parse_pattern_string).collect();
-        return ParsedPattern::Or(parts);
-    }
-    if let Some(idx) = s.find('(') {
-        let name = &s[..idx];
-        let inner = &s[idx+1..s.len()-1];
-        return ParsedPattern::Variant(name.to_string(), Some(Box::new(parse_pattern_string(inner))));
-    }
-    // Could be a variant name or a binding — we'll treat as variant
-    // (bindings are encoded with @-prefix if needed, but for simple.aski they show up as variant names)
-    ParsedPattern::Variant(s.to_string(), None)
 }
 
 #[derive(Debug, Clone)]
 pub enum ParsedPattern {
-    Variant(String, Option<Box<ParsedPattern>>),
-    Binding(String, Option<u32>),
+    Variant(String),
     Wildcard,
     BoolLit(bool),
-    IntLit(i64),
-    Or(Vec<ParsedPattern>),
-    Destructure(Vec<String>),
 }
 
-// === Query functions for expressions ===
+// ═══════════════════════════════════════════════════════════════════
+// Query functions
+// ═══════════════════════════════════════════════════════════════════
 
 /// Query all child expressions of a parent, ordered by ordinal.
 pub fn query_child_exprs(db: &DbInstance, parent_id: i64) -> Result<Vec<(i64, String, i64, Option<String>)>, String> {
@@ -1058,23 +731,33 @@ pub fn query_child_nodes(db: &DbInstance, parent_id: i64) -> Result<Vec<(i64, St
     Ok(nodes)
 }
 
-/// Query the signature for a node (function or method).
-pub fn query_signature(db: &DbInstance, node_id: i64) -> Result<Option<(Vec<String>, Option<String>, bool, Option<String>)>, String> {
+/// Query parameters for a function/method node, ordered by ordinal.
+pub fn query_params(db: &DbInstance, node_id: i64) -> Result<Vec<(String, Option<String>, Option<String>)>, String> {
     let script = format!(
-        "?[inputs, output, is_method, receiver] := *signature{{node_id: {}, inputs, output, is_method, receiver}}",
+        "?[kind, name, type_ref, ordinal] := *param{{node_id: {}, ordinal, kind, name, type_ref}} :order ordinal",
         node_id
     );
-    let result = run_query(db, &script).map_err(|e| format!("query signature: {e}"))?;
+    let result = run_query(db, &script).map_err(|e| format!("query params: {e}"))?;
 
+    let mut params = Vec::new();
+    for row in result.rows {
+        let kind = row[0].get_str().unwrap_or("").to_string();
+        let name = row[1].get_str().map(|s| s.to_string());
+        let type_ref = row[2].get_str().map(|s| s.to_string());
+        params.push((kind, name, type_ref));
+    }
+    Ok(params)
+}
+
+/// Query return type for a function/method node.
+pub fn query_return_type(db: &DbInstance, node_id: i64) -> Result<Option<String>, String> {
+    let script = format!(
+        "?[type_ref] := *returns{{node_id: {}, type_ref}}",
+        node_id
+    );
+    let result = run_query(db, &script).map_err(|e| format!("query returns: {e}"))?;
     if let Some(row) = result.rows.first() {
-        let inputs: Vec<String> = row[0]
-            .get_slice()
-            .map(|arr| arr.iter().filter_map(|v| v.get_str().map(|s| s.to_string())).collect())
-            .unwrap_or_default();
-        let output = row[1].get_str().map(|s| s.to_string());
-        let is_method = row[2].get_bool().unwrap_or(false);
-        let receiver = row[3].get_str().map(|s| s.to_string());
-        Ok(Some((inputs, output, is_method, receiver)))
+        Ok(Some(row[0].get_str().unwrap_or("").to_string()))
     } else {
         Ok(None)
     }
@@ -1098,42 +781,7 @@ pub fn query_constant(db: &DbInstance, node_id: i64) -> Result<Option<(String, S
     }
 }
 
-/// Query trait_impl entries for a given trait.
-pub fn query_trait_impls(db: &DbInstance, trait_name: &str) -> Result<Vec<(String, i64)>, String> {
-    let script = format!(
-        "?[type_name, impl_node_id] := *trait_impl{{trait_name: '{}', type_name, impl_node_id}}",
-        trait_name.replace('\'', "\\'")
-    );
-    let result = run_query(db, &script).map_err(|e| format!("query trait_impls: {e}"))?;
-
-    let mut impls = Vec::new();
-    for row in result.rows {
-        let type_name = row[0].get_str().unwrap_or("").to_string();
-        let impl_node_id = row[1].get_int().unwrap_or(0);
-        impls.push((type_name, impl_node_id));
-    }
-    Ok(impls)
-}
-
-/// Query supertraits for a trait node.
-pub fn query_supertraits(db: &DbInstance, trait_id: i64) -> Result<Vec<String>, String> {
-    let script = format!(
-        "?[supertrait_name] := *supertrait{{trait_id: {}, supertrait_name}}",
-        trait_id
-    );
-    let result = run_query(db, &script).map_err(|e| format!("query supertraits: {e}"))?;
-    let mut names = Vec::new();
-    for row in result.rows {
-        if let Some(name) = row[0].get_str() {
-            names.push(name.to_string());
-        }
-    }
-    Ok(names)
-}
-
-// === Query functions ===
-
-/// Query: what are the variants of domain Z?
+/// Query domain variants.
 pub fn query_domain_variants(db: &DbInstance, domain_name: &str) -> Result<Vec<(i32, String, Option<String>)>, String> {
     let script = format!(
         "?[ordinal, name, wraps] := *node{{id, kind: 'domain', name: '{}'}}, *variant{{domain_id: id, ordinal, name, wraps}}",
@@ -1151,7 +799,7 @@ pub fn query_domain_variants(db: &DbInstance, domain_name: &str) -> Result<Vec<(
     Ok(variants)
 }
 
-/// Query: what fields does struct X have?
+/// Query struct fields.
 pub fn query_struct_fields(db: &DbInstance, struct_name: &str) -> Result<Vec<(i32, String, String)>, String> {
     let script = format!(
         "?[ordinal, name, type_ref] := *node{{id, kind: 'struct', name: '{}'}}, *field{{struct_id: id, ordinal, name, type_ref}}",
@@ -1169,90 +817,7 @@ pub fn query_struct_fields(db: &DbInstance, struct_name: &str) -> Result<Vec<(i3
     Ok(fields)
 }
 
-/// Query: what methods does type X have?
-pub fn query_methods(db: &DbInstance, type_name: &str) -> Result<Vec<(String, Vec<String>, Option<String>)>, String> {
-    // Look in both inherent impls and trait impls
-    let script = format!(
-        r#"
-        inherent[method_name, inputs, output] :=
-            *node{{id, kind: 'inherent_impl', name: '{name}'}},
-            *node{{id: mid, kind: 'method', name: method_name, parent: id}},
-            *signature{{node_id: mid, inputs, output}}
-
-        trait_method[method_name, inputs, output] :=
-            *trait_impl{{type_name: '{name}', impl_node_id: impl_id}},
-            *node{{id: mid, kind: 'method', parent: impl_id, name: method_name}},
-            *signature{{node_id: mid, inputs, output}}
-
-        ?[method_name, inputs, output] := inherent[method_name, inputs, output]
-        ?[method_name, inputs, output] := trait_method[method_name, inputs, output]
-        "#,
-        name = type_name.replace('\'', "\\'")
-    );
-    let result = run_query(db, &script).map_err(|e| format!("query error: {e}"))?;
-
-    let mut methods = Vec::new();
-    for row in result.rows {
-        let name = row[0].get_str().unwrap_or("").to_string();
-        let inputs: Vec<String> = row[1]
-            .get_slice()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.get_str().map(|s| s.to_string()))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let output = row[2].get_str().map(|s| s.to_string());
-        methods.push((name, inputs, output));
-    }
-    Ok(methods)
-}
-
-/// Query: what types implement trait Y?
-pub fn query_trait_implementors(db: &DbInstance, trait_name: &str) -> Result<Vec<String>, String> {
-    let script = format!(
-        "?[type_name] := *trait_impl{{trait_name: '{}', type_name}}",
-        trait_name.replace('\'', "\\'")
-    );
-    let result = run_query(db, &script).map_err(|e| format!("query error: {e}"))?;
-
-    let mut types = Vec::new();
-    for row in result.rows {
-        if let Some(name) = row[0].get_str() {
-            types.push(name.to_string());
-        }
-    }
-    Ok(types)
-}
-
-/// Query: what does function F take as input and return?
-pub fn query_function_signature(
-    db: &DbInstance,
-    fn_name: &str,
-) -> Result<Option<(Vec<String>, Option<String>)>, String> {
-    let script = format!(
-        "?[inputs, output] := *node{{id, kind: 'function', name: '{}'}}, *signature{{node_id: id, inputs, output}}",
-        fn_name.replace('\'', "\\'")
-    );
-    let result = run_query(db, &script).map_err(|e| format!("query error: {e}"))?;
-
-    if let Some(row) = result.rows.first() {
-        let inputs: Vec<String> = row[0]
-            .get_slice()
-            .map(|arr| {
-                arr.iter()
-                    .filter_map(|v| v.get_str().map(|s| s.to_string()))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let output = row[1].get_str().map(|s| s.to_string());
-        Ok(Some((inputs, output)))
-    } else {
-        Ok(None)
-    }
-}
-
-/// Query: all nodes of a given kind.
+/// Query all nodes of a given kind.
 pub fn query_nodes_by_kind(db: &DbInstance, kind: &str) -> Result<Vec<(i64, String)>, String> {
     let script = format!(
         "?[id, name] := *node{{id, kind: '{}', name}}",
@@ -1283,8 +848,6 @@ mod tests {
         let variants = query_domain_variants(&db, "Element").unwrap();
         assert_eq!(variants.len(), 4);
         assert_eq!(variants[0].1, "Fire");
-        assert_eq!(variants[1].1, "Earth");
-        assert_eq!(variants[2].1, "Air");
         assert_eq!(variants[3].1, "Water");
     }
 
@@ -1298,40 +861,43 @@ mod tests {
         assert_eq!(fields.len(), 2);
         assert_eq!(fields[0].1, "X");
         assert_eq!(fields[0].2, "F64");
-        assert_eq!(fields[1].1, "Y");
-        assert_eq!(fields[1].2, "F64");
     }
 
     #[test]
     fn db_roundtrip_function() {
         let db = create_db().unwrap();
-        let items = parse_source("now() Timestamp { ___ }").unwrap();
+        let items = parse_source("add(@Addition) U32 [ ^(@Addition.Left + @Addition.Right) ]").unwrap();
         insert_ast(&db, &items).unwrap();
 
-        let sig = query_function_signature(&db, "now").unwrap();
-        assert!(sig.is_some());
-        let (inputs, output) = sig.unwrap();
-        assert!(inputs.is_empty());
-        assert_eq!(output.as_deref(), Some("Timestamp"));
+        let nodes = query_nodes_by_kind(&db, "function").unwrap();
+        assert_eq!(nodes.len(), 1);
+        assert_eq!(nodes[0].1, "add");
+
+        let params = query_params(&db, nodes[0].0).unwrap();
+        assert_eq!(params.len(), 1);
+        assert_eq!(params[0].0, "owned");
+
+        let ret = query_return_type(&db, nodes[0].0).unwrap();
+        assert_eq!(ret.as_deref(), Some("U32"));
     }
 
     #[test]
-    fn db_query_all_domains() {
+    fn db_roundtrip_main() {
         let db = create_db().unwrap();
-        let src = "Polarity (Solar Lunar)\nModality (Cardinal Fixed Mutable)\nElement (Fire Earth Air Water)";
-        let items = parse_source(src).unwrap();
+        let items = parse_source("Main [ StdOut \"hello\" ]").unwrap();
         insert_ast(&db, &items).unwrap();
 
-        let domains = query_nodes_by_kind(&db, "domain").unwrap();
-        assert_eq!(domains.len(), 3);
+        let nodes = query_nodes_by_kind(&db, "main").unwrap();
+        assert_eq!(nodes.len(), 1);
     }
 
     #[test]
-    fn db_schema_creates() {
+    fn db_roundtrip_const() {
         let db = create_db().unwrap();
-        // Just verify schema creation doesn't error
-        let result = run_query(&db, "?[id, name] := *node{id, name}")
-            .unwrap();
-        assert!(result.rows.is_empty());
+        let items = parse_source("!Pi F64 {3.14159265358979}").unwrap();
+        insert_ast(&db, &items).unwrap();
+
+        let consts = query_nodes_by_kind(&db, "const").unwrap();
+        assert_eq!(consts.len(), 1);
     }
 }

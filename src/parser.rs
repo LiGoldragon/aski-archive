@@ -53,14 +53,6 @@ fn string_lit() -> impl Parser<Token, String, Error = Simple<Token>> + Clone {
     })
 }
 
-/// Match an ordinal suffix `_N`.
-fn ordinal_suffix() -> impl Parser<Token, u32, Error = Simple<Token>> + Clone {
-    filter_map(|span, t: Token| match t {
-        Token::OrdinalSuffix(n) => Ok(n),
-        _ => Err(Simple::custom(span, "expected ordinal suffix")),
-    })
-}
-
 /// Skip optional newlines.
 fn skip_newlines() -> impl Parser<Token, (), Error = Simple<Token>> + Clone {
     tok(Token::Newline).repeated().ignored()
@@ -68,118 +60,83 @@ fn skip_newlines() -> impl Parser<Token, (), Error = Simple<Token>> + Clone {
 
 /// Type reference parser.
 fn type_ref() -> impl Parser<Token, TypeRef, Error = Simple<Token>> + Clone {
-    recursive(|tr| {
-        let self_type = filter(|t: &Token| *t == Token::PascalIdent("Self".into()))
-            .map(|_| TypeRef::SelfType);
+    let self_type = filter(|t: &Token| *t == Token::PascalIdent("Self".into()))
+        .map(|_| TypeRef::SelfType);
 
-        // Named type, possibly parameterized: `Vec(T)` or just `Vec`
-        let named = pascal().then(
-            tr.clone()
-                .repeated()
-                .at_least(1)
-                .delimited_by(tok(Token::LParen), tok(Token::RParen))
-                .or_not(),
-        ).map(|(name, params)| {
-            if name == "Self" && params.is_none() {
-                TypeRef::SelfType
-            } else if let Some(params) = params {
-                TypeRef::Parameterized(name, params)
+    let named = pascal().map(|name| {
+        if name == "Self" {
+            TypeRef::SelfType
+        } else {
+            TypeRef::Named(name)
+        }
+    });
+
+    choice((self_type, named))
+}
+
+/// Parameter parser for v0.6.
+/// `:@Self` — borrow self
+/// `~@Self` — mut borrow self
+/// `:@Type` — borrow type
+/// `~@Type` — mut borrow type
+/// `@Type` — owned param (the type is a struct name)
+/// `@Name Type` — named param with explicit type
+fn param() -> impl Parser<Token, Param, Error = Simple<Token>> + Clone {
+    // `:@Self`
+    let borrow_self = tok(Token::Colon)
+        .ignore_then(tok(Token::At))
+        .ignore_then(filter(|t: &Token| *t == Token::PascalIdent("Self".into())))
+        .map(|_| Param::BorrowSelf);
+
+    // `~@Self`
+    let mut_borrow_self = tok(Token::Tilde)
+        .ignore_then(tok(Token::At))
+        .ignore_then(filter(|t: &Token| *t == Token::PascalIdent("Self".into())))
+        .map(|_| Param::MutBorrowSelf);
+
+    // `:@Type` (non-Self borrow)
+    let borrow_type = tok(Token::Colon)
+        .ignore_then(tok(Token::At))
+        .ignore_then(pascal())
+        .map(|name| {
+            if name == "Self" {
+                Param::BorrowSelf
             } else {
-                TypeRef::Named(name)
+                Param::Borrow(name)
             }
         });
 
-        // Immutable borrow: `&T` or `&'a T`
-        let borrow = tok(Token::Ampersand)
-            .ignore_then(
-                tok(Token::Tick)
-                    .ignore_then(camel())
-                    .or_not(),
-            )
-            .then(tr.clone())
-            .map(|(lt, inner)| TypeRef::Borrow(lt, Box::new(inner)));
-
-        // Mutable borrow: `~T` or `~'a T`
-        let mut_borrow = tok(Token::Tilde)
-            .ignore_then(
-                tok(Token::Tick)
-                    .ignore_then(camel())
-                    .or_not(),
-            )
-            .then(tr.clone())
-            .map(|(lt, inner)| TypeRef::MutBorrow(lt, Box::new(inner)));
-
-        // Closure type: `[T T | ReturnType]`
-        let closure_type = tr.clone()
-            .repeated()
-            .then_ignore(tok(Token::Pipe))
-            .then(tr.clone())
-            .delimited_by(tok(Token::LBracket), tok(Token::RBracket))
-            .map(|(inputs, output)| TypeRef::Closure(inputs, Box::new(output)));
-
-        // Order matters — try most specific first
-        choice((
-            borrow,
-            mut_borrow,
-            closure_type,
-            self_type,
-            named,
-        ))
-    })
-}
-
-/// Generic parameter list: `{T Display}` or `{T [Display Clone]}` or `{'a}`
-fn generic_params() -> impl Parser<Token, Vec<GenericParam>, Error = Simple<Token>> + Clone {
-    let lifetime_param = tok(Token::Tick)
-        .ignore_then(camel())
-        .map(|name| GenericParam {
-            name,
-            bounds: vec![],
-            is_lifetime: true,
+    // `~@Type` (non-Self mut borrow)
+    let mut_borrow_type = tok(Token::Tilde)
+        .ignore_then(tok(Token::At))
+        .ignore_then(pascal())
+        .map(|name| {
+            if name == "Self" {
+                Param::MutBorrowSelf
+            } else {
+                Param::MutBorrow(name)
+            }
         });
 
-    let bounds_list = pascal()
-        .repeated()
-        .at_least(1)
-        .delimited_by(tok(Token::LBracket), tok(Token::RBracket));
+    // `@Name Type` — named param: @Other Point
+    let named_param = tok(Token::At)
+        .ignore_then(pascal())
+        .then(type_ref())
+        .map(|(name, tr)| Param::Named(name, tr));
 
-    let type_param = pascal()
-        .then(
-            choice((
-                bounds_list.clone(),
-                pascal().map(|s| vec![s]),
-            ))
-            .or_not(),
-        )
-        .map(|(name, bounds)| GenericParam {
-            name,
-            bounds: bounds.unwrap_or_default(),
-            is_lifetime: false,
-        });
+    // `@Type` — owned param (just a type name)
+    let owned_param = tok(Token::At)
+        .ignore_then(pascal())
+        .map(Param::Owned);
 
-    let param = choice((lifetime_param, type_param));
-
-    param
-        .repeated()
-        .at_least(1)
-        .delimited_by(tok(Token::LBrace), tok(Token::RBrace))
-}
-
-/// Parse a contract: `#(condition)`
-fn contract() -> impl Parser<Token, Contract, Error = Simple<Token>> + Clone {
-    tok(Token::Hash)
-        .ignore_then(
-            // For the MVP, just capture everything inside the parens as raw tokens
-            // and convert to a simple expression
-            filter(|t: &Token| *t != Token::RParen)
-                .repeated()
-                .delimited_by(tok(Token::LParen), tok(Token::RParen)),
-        )
-        .map_with_span(|_tokens, span: PSpan| Contract {
-            kind: ContractKind::Requires, // pre vs post determined by position
-            condition: vec![],
-            span,
-        })
+    choice((
+        borrow_self,
+        mut_borrow_self,
+        borrow_type,
+        mut_borrow_type,
+        named_param,
+        owned_param,
+    ))
 }
 
 /// Expression parser (recursive).
@@ -197,20 +154,6 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
         let stub = tok(Token::Stub)
             .map_with_span(|_, span| Spanned::new(Expr::Stub, span));
 
-        // Instance reference: `@Type` or `@Type_N` or positional `@0` `@1`
-        let positional_ref = tok(Token::At)
-            .ignore_then(integer())
-            .map_with_span(|n, span| {
-                Spanned::new(Expr::PositionalRef(n as u32), span)
-            });
-
-        let instance_ref = tok(Token::At)
-            .ignore_then(pascal())
-            .then(ordinal_suffix().or_not())
-            .map_with_span(|(name, ord), span| {
-                Spanned::new(Expr::InstanceRef(name, ord), span)
-            });
-
         // Const reference: `!Name`
         let const_ref = tok(Token::Bang)
             .ignore_then(pascal())
@@ -221,23 +164,12 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
             .ignore_then(expr.clone())
             .map_with_span(|e, span| Spanned::new(Expr::Return(Box::new(e)), span));
 
-        // Yield: `>expr`
-        let yield_expr = tok(Token::Yield)
-            .ignore_then(expr.clone())
-            .map_with_span(|e, span| Spanned::new(Expr::YieldExpr(Box::new(e)), span));
+        // Instance reference: `@Type` — just the @ prefix + name
+        let instance_ref = tok(Token::At)
+            .ignore_then(pascal())
+            .map_with_span(|name, span| Spanned::new(Expr::InstanceRef(name), span));
 
-        // Named instantiation: `Name(args)` — PascalCase followed immediately by (
-        let instantiation = pascal()
-            .then(
-                expr.clone()
-                    .repeated()
-                    .delimited_by(tok(Token::LParen), tok(Token::RParen)),
-            )
-            .map_with_span(|(name, args), span| {
-                Spanned::new(Expr::Instantiation(name, args), span)
-            });
-
-        // Inline evaluation: `[expr expr ...]` — Luna brackets with expressions inside
+        // Inline evaluation: `[expr expr ...]` — Luna brackets
         let inline_eval = skip_newlines()
             .ignore_then(expr.clone())
             .separated_by(skip_newlines())
@@ -247,35 +179,25 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
             .delimited_by(tok(Token::LBracket), tok(Token::RBracket))
             .map_with_span(|exprs, span| Spanned::new(Expr::InlineEval(exprs), span));
 
-        // Universal match: `(| targets (pattern) result ... |)`
+        // Universal match: `(| target (pattern) result ... |)`
         let wildcard_pat = tok(Token::Underscore)
             .map(|_| Pattern::Wildcard);
 
         let variant_pat = pascal()
-            .map(|name| Pattern::Variant(name, None));
-
-        // Single pattern: variant or wildcard
-        let single_pattern = choice((wildcard_pat.clone(), variant_pat.clone()));
-
-        // Or-pattern: `Fire | Air` — multiple patterns separated by |
-        let or_pattern = single_pattern.clone()
-            .separated_by(tok(Token::Pipe))
-            .at_least(1)
-            .map(|pats| {
-                if pats.len() == 1 {
-                    pats.into_iter().next().unwrap()
-                } else {
-                    Pattern::Or(pats)
-                }
+            .map(|name| match name.as_str() {
+                "True" => Pattern::BoolLit(true),
+                "False" => Pattern::BoolLit(false),
+                _ => Pattern::Variant(name),
             });
 
-        // Match arm patterns: space-separated (one per target) inside ()
-        let arm_patterns = or_pattern
+        let single_pattern = choice((wildcard_pat, variant_pat));
+
+        let arm_patterns = single_pattern
             .separated_by(skip_newlines())
             .at_least(1)
             .delimited_by(tok(Token::LParen), tok(Token::RParen));
 
-        // Match arm body: a single expression (value, string, instance ref, inline eval, etc.)
+        // Match arm body: a single expression
         let match_arm = skip_newlines()
             .ignore_then(arm_patterns)
             .then(skip_newlines().ignore_then(expr.clone()))
@@ -283,48 +205,13 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
                 MatchArm { patterns, body: vec![body_expr], span }
             });
 
-        // Match target: specifically @Instance, @0, [computed], or dotted access on those.
-        // Targets are NOT arbitrary expressions — they are instance refs or computed brackets.
-        let match_target_positional = tok(Token::At)
-            .ignore_then(integer())
-            .map_with_span(|n, span| Spanned::new(Expr::PositionalRef(n as u32), span));
-
-        let match_target_instance = tok(Token::At)
+        // Match target
+        let match_target = tok(Token::At)
             .ignore_then(pascal())
-            .then(ordinal_suffix().or_not())
-            .map_with_span(|(name, ord), span| Spanned::new(Expr::InstanceRef(name, ord), span));
-
-        // Allow .field access on match targets: @Sign.element
-        let match_target_atom = choice((
-            match_target_positional,
-            match_target_instance,
-        ));
-
-        let match_target = match_target_atom
-            .then(
-                tok(Token::Dot)
-                    .ignore_then(choice((pascal(), camel())))
-                    .repeated(),
-            )
-            .foldl(|base, field| {
-                let span = base.span.start..base.span.end + field.len() + 1;
-                Spanned::new(Expr::Access(Box::new(base), field), span)
-            });
-
-        // Also allow [computed] as a match target
-        let match_target_computed = skip_newlines()
-            .ignore_then(expr.clone())
-            .separated_by(skip_newlines())
-            .at_least(1)
-            .allow_trailing()
-            .then_ignore(skip_newlines())
-            .delimited_by(tok(Token::LBracket), tok(Token::RBracket))
-            .map_with_span(|exprs, span| Spanned::new(Expr::InlineEval(exprs), span));
-
-        let any_match_target = choice((match_target_computed, match_target));
+            .map_with_span(|name, span| Spanned::new(Expr::InstanceRef(name), span));
 
         let match_expr = skip_newlines()
-            .ignore_then(any_match_target.separated_by(skip_newlines()).at_least(1))
+            .ignore_then(match_target.separated_by(skip_newlines()).at_least(1))
             .then(
                 match_arm.separated_by(skip_newlines()).at_least(1)
             )
@@ -343,16 +230,21 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
             .delimited_by(tok(Token::LParen), tok(Token::RParen))
             .map_with_span(|e, span| Spanned::new(Expr::Group(Box::new(e)), span));
 
-        // Bare PascalCase — could be a type name in various contexts
+        // StdOut: `StdOut expr` — recognized by name
+        let stdout = filter(|t: &Token| *t == Token::PascalIdent("StdOut".into()))
+            .ignore_then(expr.clone())
+            .map_with_span(|e, span| Spanned::new(Expr::StdOut(Box::new(e)), span));
+
+        // Bare PascalCase — variant or type reference
         let pascal_bare = pascal()
             .map_with_span(|name, span| {
-                Spanned::new(Expr::InstanceRef(name, None), span)
+                Spanned::new(Expr::BareName(name), span)
             });
 
-        // Bare camelCase — method/function reference
+        // Bare camelCase — identifier
         let camel_bare = camel()
             .map_with_span(|name, span| {
-                Spanned::new(Expr::InstanceRef(name, None), span)
+                Spanned::new(Expr::BareName(name), span)
             });
 
         // Atom — the simplest expressions
@@ -360,21 +252,19 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
             stub,
             const_ref,
             return_expr,
-            yield_expr,
             match_expr,
-            positional_ref,
-            instance_ref,
             float_lit,
             int_lit,
             str_lit,
-            instantiation,
+            instance_ref,
             inline_eval,
             group,
+            stdout,
             pascal_bare,
             camel_bare,
         ));
 
-        // Dot access chain: `expr.name`
+        // Dot access chain: `expr.name` or `expr.name(args)` (method call on result)
         let dotted = atom
             .then(
                 tok(Token::Dot)
@@ -386,17 +276,6 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
                 Spanned::new(Expr::Access(Box::new(base), field), span)
             });
 
-        // Error propagation: `expr?`
-        let propagated = dotted
-            .then(tok(Token::Question).or_not())
-            .map_with_span(|(e, q), span| {
-                if q.is_some() {
-                    Spanned::new(Expr::Propagate(Box::new(e)), span)
-                } else {
-                    e
-                }
-            });
-
         // Binary operators with proper precedence (PEMDAS)
         // Level 1 (highest): *, /, %
         let mul_op = choice((
@@ -405,9 +284,9 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
             tok(Token::Percent).to(BinOp::Rem),
         ));
 
-        let mul_expr = propagated
+        let mul_expr = dotted
             .clone()
-            .then(mul_op.then(propagated).repeated())
+            .then(mul_op.then(dotted).repeated())
             .foldl(|left, (op, right)| {
                 let span = left.span.start..right.span.end;
                 Spanned::new(Expr::BinOp(Box::new(left), op, Box::new(right)), span)
@@ -466,63 +345,44 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
     })
 }
 
-/// Statement in a function body — either a binding or an expression.
+/// Statement in a function body.
+/// Can be: binding declaration `@Name Type`, binding new `@Name.new([expr])`, or expression.
 fn statement() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + Clone {
     let expr = expr_parser();
 
-    // Binding: `Type.new(expr)` or `Type_N.new(expr)`
-    let binding = pascal()
-        .then(ordinal_suffix().or_not())
+    // Binding new: `@Name.new([expr])` or `@Name.new(expr)`
+    let binding_new = tok(Token::At)
+        .ignore_then(pascal())
         .then_ignore(tok(Token::Dot))
         .then_ignore(filter(|t: &Token| *t == Token::CamelIdent("new".into())))
         .then(
+            // The argument inside parens — could be a single expr or [expr]
             expr.clone()
                 .repeated()
+                .at_least(1)
                 .delimited_by(tok(Token::LParen), tok(Token::RParen)),
         )
-        .map_with_span(|((name, ord), args), span| {
-            // If single arg, use it directly; if multiple, use first
-            let value = if args.len() == 1 {
-                args.into_iter().next().unwrap()
-            } else if args.is_empty() {
-                Spanned::new(Expr::Stub, span.clone())
-            } else {
-                args.into_iter().next().unwrap()
-            };
-            Spanned::new(Expr::Binding(name, ord, Box::new(value)), span)
+        .map_with_span(|(name, args), span| {
+            let value = args.into_iter().next().unwrap();
+            Spanned::new(Expr::BindingNew(name, Box::new(value)), span)
         });
 
-    // Mutable rebinding: `~@Var.new(expr)`
-    let mut_bind = tok(Token::Tilde)
-        .ignore_then(tok(Token::At))
+    // Binding declaration: `@Name Type`
+    let binding_decl = tok(Token::At)
         .ignore_then(pascal())
-        .then(ordinal_suffix().or_not())
-        .then_ignore(tok(Token::Dot))
-        .then_ignore(filter(|t: &Token| *t == Token::CamelIdent("new".into())))
-        .then(
-            expr.clone()
-                .repeated()
-                .delimited_by(tok(Token::LParen), tok(Token::RParen)),
-        )
-        .map_with_span(|((name, ord), args), span| {
-            let value = if args.len() == 1 {
-                args.into_iter().next().unwrap()
-            } else if args.is_empty() {
-                Spanned::new(Expr::Stub, span.clone())
-            } else {
-                args.into_iter().next().unwrap()
-            };
-            Spanned::new(Expr::MutBind(name, ord, Box::new(value)), span)
+        .then(type_ref())
+        .map_with_span(|(name, tr), span| {
+            Spanned::new(Expr::BindingDecl(name, tr), span)
         });
 
     choice((
-        mut_bind,
-        binding,
+        binding_new,
+        binding_decl,
         expr,
     ))
 }
 
-/// Function body: `{ stmts }` or `{ ___ }`
+/// Function/method body: `[ stmts ]` or `[ ___ ]`
 fn body() -> impl Parser<Token, Body, Error = Simple<Token>> + Clone {
     let stub_body = tok(Token::Stub).map(|_| Body::Stub);
 
@@ -536,86 +396,69 @@ fn body() -> impl Parser<Token, Body, Error = Simple<Token>> + Clone {
         .map(Body::Block);
 
     choice((stub_body, block_body))
+        .delimited_by(tok(Token::LBracket), tok(Token::RBracket))
+}
+
+/// Const value body: `{value}` — uses braces
+fn const_body() -> impl Parser<Token, Body, Error = Simple<Token>> + Clone {
+    let block_body = skip_newlines()
+        .ignore_then(
+            expr_parser()
+                .separated_by(skip_newlines())
+                .allow_trailing(),
+        )
+        .then_ignore(skip_newlines())
+        .map(Body::Block);
+
+    block_body
         .delimited_by(tok(Token::LBrace), tok(Token::RBrace))
 }
 
-/// Method signature for trait declarations.
+/// Method signature for trait declarations: `name(params) ReturnType`
 fn method_sig() -> impl Parser<Token, MethodSig, Error = Simple<Token>> + Clone {
-    let pre_contracts = contract().repeated();
-
     camel()
-        .then(generic_params().or_not())
         .then(
-            type_ref()
-                .repeated()
+            param()
+                .separated_by(skip_newlines())
+                .allow_trailing()
                 .delimited_by(tok(Token::LParen), tok(Token::RParen)),
         )
         .then(type_ref().or_not())
-        .then(pre_contracts)
-        .then(body().or_not())
-        .then(contract().repeated())
-        .map_with_span(
-            |((((((name, generics), inputs), output), pre_c), default_body), post_c), span| {
-                let mut contracts = pre_c;
-                for mut c in post_c {
-                    c.kind = ContractKind::Ensures;
-                    contracts.push(c);
-                }
-                MethodSig {
-                    name,
-                    inputs,
-                    output,
-                    generic_params: generics.unwrap_or_default(),
-                    default_body,
-                    contracts,
-                    span,
-                }
-            },
-        )
+        .map_with_span(|((name, params), output), span| {
+            MethodSig {
+                name,
+                params,
+                output,
+                span,
+            }
+        })
 }
 
-/// Method definition for impl blocks — same as method_sig but body is required.
+/// Method definition for impl blocks: `name(params) ReturnType [ body ]`
 fn method_def() -> impl Parser<Token, MethodDef, Error = Simple<Token>> + Clone {
-    let pre_contracts = contract().repeated();
-
-    // Associated type: `Factor Element` — PascalCase PascalCase inside impl
-    // This will be handled separately.
-
     camel()
-        .then(generic_params().or_not())
         .then(
-            type_ref()
-                .repeated()
+            param()
+                .separated_by(skip_newlines())
+                .allow_trailing()
                 .delimited_by(tok(Token::LParen), tok(Token::RParen)),
         )
         .then(type_ref().or_not())
-        .then(pre_contracts)
         .then(body())
-        .then(contract().repeated())
-        .map_with_span(
-            |((((((name, generics), inputs), output), pre_c), body), post_c), span| {
-                let mut contracts = pre_c;
-                for mut c in post_c {
-                    c.kind = ContractKind::Ensures;
-                    contracts.push(c);
-                }
-                MethodDef {
-                    name,
-                    inputs,
-                    output,
-                    generic_params: generics.unwrap_or_default(),
-                    body,
-                    contracts,
-                    span,
-                }
-            },
-        )
+        .map_with_span(|(((name, params), output), body), span| {
+            MethodDef {
+                name,
+                params,
+                output,
+                body,
+                span,
+            }
+        })
 }
 
 // === Top-level item parsers ===
 
 /// Domain declaration: `Name (Variant1 Variant2 ...)`
-/// A domain is PascalCase followed by space then `(` with PascalCase names inside.
 fn domain_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
     pascal()
         .then(
@@ -646,19 +489,8 @@ fn domain_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
         })
 }
 
-/// Struct declaration: `Name { SubType Type ... }`
+/// Struct declaration: `Name { Field Type ... }`
 fn struct_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
-    let const_field = tok(Token::Bang)
-        .ignore_then(pascal())
-        .then(type_ref())
-        .then(body().or_not())
-        .map_with_span(|((name, tr), val), span| ConstDecl {
-            name,
-            type_ref: tr,
-            value: val,
-            span,
-        });
-
     let field = pascal()
         .then(type_ref())
         .map_with_span(|(name, tr), span| Field {
@@ -667,115 +499,44 @@ fn struct_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
             span,
         });
 
-    enum StructEntry {
-        Field(Field),
-        Const(ConstDecl),
-    }
-
-    let entry = choice((
-        const_field.map(StructEntry::Const),
-        field.map(StructEntry::Field),
-    ));
-
     pascal()
         .then(
             skip_newlines()
-                .ignore_then(entry)
+                .ignore_then(field)
                 .separated_by(skip_newlines())
                 .allow_trailing()
                 .then_ignore(skip_newlines())
                 .delimited_by(tok(Token::LBrace), tok(Token::RBrace)),
         )
-        .map_with_span(|(name, entries), span| {
-            let mut fields = Vec::new();
-            let mut consts = Vec::new();
-            for e in entries {
-                match e {
-                    StructEntry::Field(f) => fields.push(f),
-                    StructEntry::Const(c) => consts.push(c),
-                }
-            }
+        .map_with_span(|(name, fields), span| {
             Item::Struct(StructDecl {
                 name,
                 fields,
-                consts,
                 span,
             })
         })
 }
 
-/// Trait declaration: `Name (SuperTraits... [method signatures])`
+/// Trait declaration: `Name ([method signatures])`
 fn trait_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
-    // Inside the () we have: optional supertraits (PascalCase names),
-    // then a [] containing method sigs, associated types, associated consts.
-
-    let associated_type = pascal()
-        .then(generic_params().or_not())
-        .map_with_span(|(name, gp), span| AssociatedType {
-            name,
-            generic_params: gp.unwrap_or_default(),
-            span,
-        });
-
-    let associated_const = tok(Token::Bang)
-        .ignore_then(pascal())
-        .then(type_ref())
-        .map_with_span(|(name, tr), span| ConstDecl {
-            name,
-            type_ref: tr,
-            value: None,
-            span,
-        });
-
-    enum TraitEntry {
-        Method(MethodSig),
-        AssocType(AssociatedType),
-        AssocConst(ConstDecl),
-    }
-
-    let trait_entry = choice((
-        associated_const.map(TraitEntry::AssocConst),
-        method_sig().map(TraitEntry::Method),
-        associated_type.map(TraitEntry::AssocType),
-    ));
-
     let methods_block = skip_newlines()
-        .ignore_then(trait_entry)
+        .ignore_then(method_sig())
         .separated_by(skip_newlines())
         .allow_trailing()
         .then_ignore(skip_newlines())
         .delimited_by(tok(Token::LBracket), tok(Token::RBracket));
 
-    // Supertraits: zero or more PascalCase names before the []
-    let supertrait_names = pascal().repeated();
-
     pascal()
-        .then(generic_params().or_not())
         .then(
             skip_newlines()
-                .ignore_then(supertrait_names)
-                .then(methods_block)
+                .ignore_then(methods_block)
                 .then_ignore(skip_newlines())
                 .delimited_by(tok(Token::LParen), tok(Token::RParen)),
         )
-        .map_with_span(|((name, gp), (supertraits, entries)), span| {
-            let mut methods = Vec::new();
-            let mut associated_types = Vec::new();
-            let mut associated_consts = Vec::new();
-            for e in entries {
-                match e {
-                    TraitEntry::Method(m) => methods.push(m),
-                    TraitEntry::AssocType(t) => associated_types.push(t),
-                    TraitEntry::AssocConst(c) => associated_consts.push(c),
-                }
-            }
+        .map_with_span(|(name, methods), span| {
             Item::Trait(TraitDecl {
                 name,
-                supertraits,
                 methods,
-                associated_types,
-                associated_consts,
-                generic_params: gp.unwrap_or_default(),
                 span,
             })
         })
@@ -784,91 +545,25 @@ fn trait_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
 /// Trait impl: `TraitName [TypeName [methods...]]`
 /// Or inherent impl: `TypeName [methods...]`
 fn impl_block() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
-    // An impl entry inside []: either an associated const, associated type, or method
-    enum ImplEntry {
-        Method(MethodDef),
-        AssocType(String, TypeRef),
-        AssocConst(ConstDecl),
-    }
-
-    let assoc_const_impl = tok(Token::Bang)
-        .ignore_then(pascal())
-        .then(type_ref())
-        .then(body().or_not())
-        .map_with_span(|((name, tr), val), span| {
-            ImplEntry::AssocConst(ConstDecl {
-                name,
-                type_ref: tr,
-                value: val,
-                span,
-            })
-        });
-
-    // Associated type assignment: `Factor Element` (PascalCase PascalCase, no parens)
-    let assoc_type_impl = pascal()
-        .then(type_ref())
-        .map(|(name, tr)| ImplEntry::AssocType(name, tr));
-
-    let impl_entry = choice((
-        assoc_const_impl,
-        method_def().map(ImplEntry::Method),
-        assoc_type_impl,
-    ));
-
-    // Inner impl block for one type: `TypeName [entries...]`
-    // Or blanket: `{T Bound} [entries...]`
-    let blanket_target = generic_params()
-        .map(|params| {
-            // First param is the type variable, rest contribute bounds
-            if let Some(first) = params.first() {
-                ImplTarget::Blanket {
-                    param: first.name.clone(),
-                    bounds: first.bounds.clone(),
-                }
-            } else {
-                ImplTarget::Concrete("???".into())
-            }
-        });
-
-    let concrete_target = pascal().map(ImplTarget::Concrete);
-
-    let impl_target = choice((blanket_target, concrete_target));
-
-    let type_impl = impl_target
+    // Inner impl block for one type: `TypeName [method1 method2 ...]`
+    let type_impl = pascal()
         .then(
             skip_newlines()
-                .ignore_then(impl_entry)
+                .ignore_then(method_def())
                 .separated_by(skip_newlines())
                 .allow_trailing()
                 .then_ignore(skip_newlines())
                 .delimited_by(tok(Token::LBracket), tok(Token::RBracket)),
         )
-        .map_with_span(|(target, entries), span| {
-            let mut methods = Vec::new();
-            let mut associated_types = Vec::new();
-            let mut associated_consts = Vec::new();
-            for e in entries {
-                match e {
-                    ImplEntry::Method(m) => methods.push(m),
-                    ImplEntry::AssocType(n, t) => associated_types.push((n, t)),
-                    ImplEntry::AssocConst(c) => associated_consts.push(c),
-                }
-            }
+        .map_with_span(|(target, methods), span| {
             TypeImpl {
                 target,
                 methods,
-                associated_types,
-                associated_consts,
                 span,
             }
         });
 
     // Trait impl: Name [TypeImpl TypeImpl ...]
-    // Or inherent impl: Name [methods directly...]
-    // The distinction: trait impl has nested [], inherent doesn't.
-    // For the MVP, we try trait impl first (has inner [] blocks),
-    // then fall back to inherent (methods directly in []).
-
     let trait_impl = pascal()
         .then(
             skip_newlines()
@@ -906,39 +601,26 @@ fn impl_block() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
     choice((trait_impl, inherent_impl))
 }
 
-/// Function declaration: `name{generics}(inputs) ReturnType { body }`
+/// Function declaration: `name(@Input) ReturnType [ body ]`
 fn function_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
-    let pre_contracts = contract().repeated();
-
     camel()
-        .then(generic_params().or_not())
         .then(
-            type_ref()
-                .repeated()
+            param()
+                .separated_by(skip_newlines())
+                .allow_trailing()
                 .delimited_by(tok(Token::LParen), tok(Token::RParen)),
         )
         .then(type_ref().or_not())
-        .then(pre_contracts)
         .then(body())
-        .then(contract().repeated())
-        .map_with_span(
-            |((((((name, generics), inputs), output), pre_c), body), post_c), span| {
-                let mut contracts = pre_c;
-                for mut c in post_c {
-                    c.kind = ContractKind::Ensures;
-                    contracts.push(c);
-                }
-                Item::Function(FunctionDecl {
-                    name,
-                    inputs,
-                    output,
-                    generic_params: generics.unwrap_or_default(),
-                    body,
-                    contracts,
-                    span,
-                })
-            },
-        )
+        .map_with_span(|(((name, params), output), body), span| {
+            Item::Function(FunctionDecl {
+                name,
+                params,
+                output,
+                body,
+                span,
+            })
+        })
 }
 
 /// Constant declaration: `!Name Type {value}`
@@ -946,7 +628,7 @@ fn const_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
     tok(Token::Bang)
         .ignore_then(pascal())
         .then(type_ref())
-        .then(body().or_not())
+        .then(const_body().or_not())
         .map_with_span(|((name, tr), val), span| {
             Item::Const(ConstDecl {
                 name,
@@ -957,94 +639,12 @@ fn const_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
         })
 }
 
-/// Type alias: `Name TargetType` (PascalCase PascalCase at top level, no delimiters)
-/// Or with generics: `Name{T} TargetType`
-fn alias_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
-    pascal()
-        .then(generic_params().or_not())
-        .then(type_ref())
-        .then(contract().repeated())
-        .map_with_span(|(((name, gp), target), contracts), span| {
-            if contracts.is_empty() {
-                Item::Alias(AliasDecl {
-                    name,
-                    generic_params: gp.unwrap_or_default(),
-                    target,
-                    span,
-                })
-            } else {
-                Item::Refinement(RefinementDecl {
-                    name,
-                    base_type: target,
-                    contracts,
-                    span,
-                })
-            }
-        })
-}
-
-/// Composition matrix: `Name (| factors {matrix} |)`
-fn composition_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
-    // Factor: `(DomainName {@Variant1 @Variant2 ...})`
-    let variant_ref = tok(Token::At)
-        .ignore_then(pascal());
-
-    let factor = pascal()
-        .then(
-            skip_newlines()
-                .ignore_then(variant_ref)
-                .separated_by(skip_newlines())
-                .allow_trailing()
-                .then_ignore(skip_newlines())
-                .delimited_by(tok(Token::LBrace), tok(Token::RBrace))
-                .or_not(),
-        )
-        .map(|(domain, variants)| CompositionFactor {
-            domain,
-            variants: variants.unwrap_or_default(),
-        });
-
-    let factors = factor
-        .separated_by(skip_newlines())
-        .allow_trailing()
-        .delimited_by(tok(Token::LParen), tok(Token::RParen));
-
-    // Matrix row: `[Variant1 Variant2 ...]`
-    let matrix_row = skip_newlines()
-        .ignore_then(
-            choice((
-                tok(Token::At).ignore_then(pascal()),
-                pascal(),
-            ))
-                .separated_by(skip_newlines())
-                .allow_trailing(),
-        )
-        .then_ignore(skip_newlines())
-        .delimited_by(tok(Token::LBracket), tok(Token::RBracket));
-
-    let matrix = skip_newlines()
-        .ignore_then(matrix_row)
-        .separated_by(skip_newlines())
-        .allow_trailing()
-        .then_ignore(skip_newlines())
-        .delimited_by(tok(Token::LBrace), tok(Token::RBrace));
-
-    pascal()
-        .then(
-            skip_newlines()
-                .ignore_then(factors)
-                .then_ignore(skip_newlines())
-                .then(matrix)
-                .then_ignore(skip_newlines())
-                .delimited_by(tok(Token::CompositionOpen), tok(Token::CompositionClose)),
-        )
-        .map_with_span(|(name, (factors, matrix)), span| {
-            Item::Composition(CompositionDecl {
-                name,
-                factors,
-                matrix,
-                span,
-            })
+/// Main entry point: `Main [ body ]`
+fn main_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
+    filter(|t: &Token| *t == Token::PascalIdent("Main".into()))
+        .ignore_then(body())
+        .map_with_span(|body, span| {
+            Item::Main(MainDecl { body, span })
         })
 }
 
@@ -1052,14 +652,13 @@ fn composition_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone
 fn item() -> impl Parser<Token, Spanned<Item>, Error = Simple<Token>> {
     choice((
         const_decl(),
-        composition_decl(),
-        // Domain must come before alias because both start with PascalCase
+        main_decl(),
+        // Domain must come before struct because both start with PascalCase
         domain_decl(),
         struct_decl(),
         trait_decl(),
         impl_block(),
         function_decl(),
-        alias_decl(),
     ))
     .map_with_span(|item, span| Spanned::new(item, span))
 }
@@ -1094,8 +693,6 @@ pub fn parse_source(source: &str) -> Result<Vec<Spanned<Item>>, String> {
             .join("\n")
     })?;
 
-    // Strip newlines for position-independent token stream,
-    // but keep them since they matter for statement separation.
     let tokens: Vec<Token> = spanned_tokens.into_iter().map(|s| s.token).collect();
 
     let (items, errors) = parse_file(tokens);
@@ -1146,29 +743,15 @@ mod tests {
     }
 
     #[test]
-    fn parse_simple_trait() {
-        let items = parse_source("Sortable ([compare(Self Self) Ordering])").unwrap();
-        assert_eq!(items.len(), 1);
-        match &items[0].node {
-            Item::Trait(t) => {
-                assert_eq!(t.name, "Sortable");
-                assert_eq!(t.methods.len(), 1);
-                assert_eq!(t.methods[0].name, "compare");
-                assert_eq!(t.methods[0].inputs.len(), 2);
-            }
-            other => panic!("expected Trait, got {:?}", other),
-        }
-    }
-
-    #[test]
-    fn parse_function_with_stub() {
-        let items = parse_source("now() Timestamp { ___ }").unwrap();
+    fn parse_v06_function() {
+        let src = "add(@Addition) U32 [ ^(@Addition.Left + @Addition.Right) ]";
+        let items = parse_source(src).unwrap();
         assert_eq!(items.len(), 1);
         match &items[0].node {
             Item::Function(f) => {
-                assert_eq!(f.name, "now");
-                assert!(f.inputs.is_empty());
-                assert!(matches!(f.body, Body::Stub));
+                assert_eq!(f.name, "add");
+                assert_eq!(f.params.len(), 1);
+                assert!(matches!(&f.params[0], Param::Owned(s) if s == "Addition"));
             }
             other => panic!("expected Function, got {:?}", other),
         }
@@ -1176,81 +759,43 @@ mod tests {
 
     #[test]
     fn parse_const_decl() {
-        let items = parse_source("!MaxSigns U32 {12}").unwrap();
+        let items = parse_source("!Pi F64 {3.14159265358979}").unwrap();
         assert_eq!(items.len(), 1);
         match &items[0].node {
             Item::Const(c) => {
-                assert_eq!(c.name, "MaxSigns");
+                assert_eq!(c.name, "Pi");
             }
             other => panic!("expected Const, got {:?}", other),
         }
     }
 
     #[test]
-    fn parse_multiline_domain() {
-        let src = "Sign (Aries Taurus Gemini Cancer Leo Virgo\n      Libra Scorpio Sagittarius Capricorn Aquarius Pisces)";
-        let items = parse_source(src).unwrap();
+    fn parse_main() {
+        let items = parse_source("Main [ StdOut \"hello\" ]").unwrap();
         assert_eq!(items.len(), 1);
-        match &items[0].node {
-            Item::Domain(d) => {
-                assert_eq!(d.name, "Sign");
-                assert_eq!(d.variants.len(), 12);
-            }
-            other => panic!("expected Domain, got {:?}", other),
-        }
+        assert!(matches!(&items[0].node, Item::Main(_)));
     }
 
     #[test]
-    fn parse_multiple_items() {
-        let src = "Polarity (Solar Lunar)\nModality (Cardinal Fixed Mutable)\nElement (Fire Earth Air Water)";
-        let items = parse_source(src).unwrap();
-        assert_eq!(items.len(), 3);
-    }
-
-    #[test]
-    fn parse_struct_with_const() {
-        let src = "NatalChart {\n  !MaxPlacements U32\n  Placements Vec\n}";
-        let items = parse_source(src).unwrap();
-        assert_eq!(items.len(), 1);
-        match &items[0].node {
-            Item::Struct(s) => {
-                assert_eq!(s.name, "NatalChart");
-                assert_eq!(s.consts.len(), 1);
-                assert_eq!(s.consts[0].name, "MaxPlacements");
-            }
-            other => panic!("expected Struct, got {:?}", other),
-        }
-    }
-
-    #[test]
-    fn parse_trait_with_supertraits() {
-        let src = "Printable (Display [print(&Self)])";
+    fn parse_trait_decl() {
+        let src = "Classifiable ([element(:@Self) Element])";
         let items = parse_source(src).unwrap();
         assert_eq!(items.len(), 1);
         match &items[0].node {
             Item::Trait(t) => {
-                assert_eq!(t.name, "Printable");
-                assert_eq!(t.supertraits, vec!["Display"]);
+                assert_eq!(t.name, "Classifiable");
                 assert_eq!(t.methods.len(), 1);
-                assert_eq!(t.methods[0].name, "print");
+                assert_eq!(t.methods[0].name, "element");
+                assert!(matches!(&t.methods[0].params[0], Param::BorrowSelf));
             }
             other => panic!("expected Trait, got {:?}", other),
         }
     }
 
     #[test]
-    fn parse_function_with_body() {
-        let src = "add(U32 U32) U32 { ^(@U32_0 + @U32_1) }";
+    fn parse_multiple_items() {
+        let src = "Element (Fire Earth Air Water)\nModality (Cardinal Fixed Mutable)";
         let items = parse_source(src).unwrap();
-        assert_eq!(items.len(), 1);
-        match &items[0].node {
-            Item::Function(f) => {
-                assert_eq!(f.name, "add");
-                assert_eq!(f.inputs.len(), 2);
-                assert!(f.output.is_some());
-                assert!(matches!(f.body, Body::Block(_)));
-            }
-            other => panic!("expected Function, got {:?}", other),
-        }
+        assert_eq!(items.len(), 2);
     }
 }

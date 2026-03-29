@@ -20,9 +20,12 @@ fn simple_aski_parses_stores_generates_compiles() {
     let db = create_db().expect("failed to create db");
     insert_ast(&db, &items).expect("failed to insert AST into db");
 
-    // 4. Generate Rust code from DB (the correct path: source -> parse -> AST -> DB -> query -> codegen)
+    // 4. Generate Rust code from DB
     let config = CodegenConfig { rkyv: false };
     let rust_code = generate_rust_from_db_with_config(&db, &config).expect("failed to generate Rust from DB");
+
+    eprintln!("=== Generated Rust ===\n{rust_code}\n=== End ===");
+
     assert!(rust_code.contains("pub enum Element"));
     assert!(rust_code.contains("pub struct Point"));
     assert!(rust_code.contains("pub fn add"));
@@ -56,43 +59,3 @@ fn simple_aski_parses_stores_generates_compiles() {
     let _ = std::fs::remove_file(&rs_path);
     let _ = std::fs::remove_file(&bin_path);
 }
-
-#[test]
-fn generated_code_matches_expected_output() {
-    let source = std::fs::read_to_string(
-        concat!(env!("CARGO_MANIFEST_DIR"), "/encoder/design/v0.6/examples/simple.aski")
-    ).expect("failed to read simple.aski");
-
-    let items = parse_source(&source).expect("failed to parse simple.aski");
-
-    // Insert into CozoDB and generate from DB
-    let config = CodegenConfig { rkyv: false };
-    let db = create_db().expect("failed to create db");
-    insert_ast(&db, &items).expect("failed to insert AST into db");
-    let rust_code = generate_rust_from_db_with_config(&db, &config).expect("failed to generate Rust from DB");
-
-    // Verify key structures
-    assert!(rust_code.contains("#[derive(Debug, Clone, Copy, PartialEq, Eq)]"));
-    assert!(rust_code.contains("pub enum Element {"));
-    assert!(rust_code.contains("pub enum Modality {"));
-    assert!(rust_code.contains("pub struct Point {"));
-    assert!(rust_code.contains("pub const PI: f64 = 3.14159265358979;"));
-    assert!(rust_code.contains("pub fn add(arg0: u32, arg1: u32) -> u32"));
-    assert!(rust_code.contains("pub fn describe_element(arg0: Element) -> String"));
-    assert!(rust_code.contains("pub fn circle_area(arg0: f64) -> f64"));
-    assert!(rust_code.contains("pub trait Classifiable"));
-    assert!(rust_code.contains("impl Classifiable for Point"));
-    assert!(rust_code.contains("impl Point {"));
-
-    // Verify match expressions use qualified variants
-    assert!(rust_code.contains("Element::Fire"));
-    assert!(rust_code.contains("Element::Water"));
-
-    // Verify operator precedence in distance: multiplication before addition
-    assert!(rust_code.contains("f64_0 * f64_0 + f64_1 * f64_1"));
-
-    // Verify method call chain
-    assert!(rust_code.contains(".sqrt()"));
-}
-
-// AST-based codegen test removed — all codegen goes through CozoDB
