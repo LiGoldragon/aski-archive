@@ -1,56 +1,67 @@
 ;; simple.aski — minimal complete program for parser MVP
-;; This should parse and generate a working Rust binary.
+;; Must parse → CozoDB → codegen → rustc → binary
 
 ;; Domains
 Element (Fire Earth Air Water)
 Modality (Cardinal Fixed Mutable)
 
-;; Struct
+;; Struct — sub-types as fields
 Point { X F64 Y F64 }
 
 ;; Constant
 !Pi F64 {3.14159265358979}
 
-;; Function with body
-add(U32 U32) U32 { ^(@U32_0 + @U32_1) }
+;; Named input struct — no anonymous params
+Addition { Left U32 Right U32 }
+
+;; Function with named input, lunar body
+add(@Addition) U32 [
+  ^(@Addition.Left + @Addition.Right)
+]
 
 ;; Function with match
-describe_element(Element) String {
+describe_element(@Element) String [
   ^(| @Element
     (Fire)  "passionate"
     (Earth) "grounded"
     (Air)   "intellectual"
     (Water) "intuitive"
   |)
-}
+]
 
 ;; Function with binding
-circle_area(F64) F64 {
-  F64.new([@F64 * @F64 * !Pi])
-  ^@F64
-}
+Radius { Value F64 }
+circle_area(@Radius) F64 [
+  @Area F64
+  @Area.new([@Radius.Value * @Radius.Value * !Pi])
+  ^@Area
+]
 
-;; Trait
-Classifiable ([
-  element(&Self) Element
-])
+;; Trait — : for borrow
+Classifiable ([element(:@Self) Element])
 
 ;; Trait impl with match
-Classifiable [Point [
-  element(&Self) Element {
-    Bool.new([@Self.X > 0.0])
-    ^(| @Bool
-      (True)  Fire
-      (False) Water
-    |)
-  }
-]]
+Classifiable [Point [element(:@Self) Element [
+  @IsPositive Bool
+  @IsPositive.new([@Self.X > 0.0])
+  ^(| @IsPositive
+    (True)  Fire
+    (False) Water
+  |)
+]]]
 
-;; Inherent method
+;; Inherent method — : for borrow, named input
 Point [
-  distance(&Self Point) F64 {
-    F64_0.new([@Self.X - @Point.X])
-    F64_1.new([@Self.Y - @Point.Y])
-    ^([@F64_0 * @F64_0 + @F64_1 * @F64_1]).sqrt
-  }
+  distance(:@Self @Other Point) F64 [
+    @DeltaX F64
+    @DeltaX.new([(@Self.X - @Other.X) * (@Self.X - @Other.X)])
+    @DeltaY F64
+    @DeltaY.new([(@Self.Y - @Other.Y) * (@Self.Y - @Other.Y)])
+    ^[@DeltaX + @DeltaY].sqrt
+  ]
+]
+
+;; Entry point
+Main [
+  StdOut "hello aski"
 ]

@@ -145,29 +145,34 @@ sort_by(@Signs Vec{Sign}) Vec{Sign} [
 ;; Rust equivalent: fn longest<'a>(x: &'a str, y: &'a str) -> &'a str
 
 ;; Lifetime in a function — 'a is embedded in the type symbol
-StringPair{'a} { First :'a_String Second :'a_String }
-
-longest(@Pair :'a_StringPair) :'a_String [
-  ;; Construct a Bool from a comparison expression
-  ;; .new() creates an instance, [] evaluates inline
-  Bool.new([@Pair.First.len > @Pair.Second.len])
-  ;; Pattern match on @Bool — return the longer string
-  ;; (True ...) and (False ...) are match arms on Bool's variants
-  ^(| @Bool (True) :@Pair.First (False) :@Pair.Second |)
+;; Pair{T} is a core type — First T, Second T
+;; No separate struct declaration needed for two of the same type
+longest(:@Pair{String}) String [
+  @Longer Bool
+  @Longer.new([@Pair.First.len > @Pair.Second.len])
+  ^(| @Longer
+    (True)  @Pair.First
+    (False) @Pair.Second
+  |)
 ]
 
 ;; Lifetime in a struct — the struct borrows, doesn't own
-Excerpt{'a} { Text :'a String
-              Page U32 }
+;; Lifetime is embedded in the type: 'a_ prefix
+Excerpt {
+  Text :'a_String
+  Page U32
+}
 
-;; Multiple lifetimes
-Bridge{'a 'b} { Source :'a String
-                Target :'b String }
+;; Multiple lifetimes — each field's borrow has its own
+Bridge {
+  Source :'a_String
+  Target :'b_String
+}
 
-;; Lifetime bounds — 'a outlives 'b
-;; Same position as type bounds in generic declarations
-transform{'a 'b} {'a 'b} (:'a String :'b String) :'a String [ ___ ]
-;; {params} {bounds} — the {} constrains lifetimes
+;; In functions — lifetimes inferred from 'a_ prefixes
+;; The compiler collects all 'x_ prefixes and infers params
+transform(:@Bridge) :'a_String [ ___ ]
+;; Compiler sees 'a_ in the return, infers lifetime from Bridge.Source
 
 
 ;; ═══════════════════════════════════════════════════════════════
