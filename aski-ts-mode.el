@@ -80,7 +80,7 @@
    :feature 'type
    '((type_identifier) @font-lock-type-face
      (self_type) @font-lock-builtin-face
-     (generic_type name: (type_identifier) @font-lock-type-face))
+     (generic_type (type_identifier) @font-lock-type-face))
 
    :language 'aski
    :feature 'definition
