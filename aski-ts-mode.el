@@ -31,6 +31,8 @@
 
 ;; ── Font-lock ──
 
+;; ── Font-lock — standard faces only (like rust-ts-mode) ──
+
 (defvar aski-ts-mode--font-lock-settings
   (treesit-font-lock-rules
    :language 'aski
@@ -60,34 +62,46 @@
 
    :language 'aski
    :feature 'keyword
-   '((return_expr "^" @font-lock-keyword-face)
+   '(;; ^ return — keyword face, these are control flow
+     (return_expr "^" @font-lock-keyword-face)
+     ;; > yield — also control flow
      (yield_expr ">" @font-lock-keyword-face)
+     ;; (| |) match delimiters — keyword face, these replace match/if/for
      (match_expr "(|" @font-lock-keyword-face)
      (match_expr "|)" @font-lock-keyword-face)
      (for_each_expr "(|" @font-lock-keyword-face)
      (for_each_expr "|)" @font-lock-keyword-face)
+     ;; Pub — keyword-like
      (pub_decl "Pub" @font-lock-keyword-face)
+     ;; # contract — preprocessor (it's a compile-time constraint)
      (contract "#" @font-lock-preprocessor-face))
 
    :language 'aski
    :feature 'type
    '((type_identifier) @font-lock-type-face
-     (self_type) @font-lock-type-face
+     (self_type) @font-lock-builtin-face
      (generic_type name: (type_identifier) @font-lock-type-face))
 
    :language 'aski
    :feature 'definition
    :override t
-   '((domain_decl name: (type_identifier) @font-lock-type-face)
-     (struct_decl name: (type_identifier) @font-lock-type-face)
+   '(;; Domain — same face as its variants (constant-like, they ARE the identity)
+     (domain_decl name: (type_identifier) @font-lock-type-face)
+     ;; Struct — property-name face (it defines a structure)
+     (struct_decl name: (type_identifier) @font-lock-variable-name-face)
+     ;; Trait — function-name face (it defines behavior contracts)
+     (trait_decl name: (type_identifier) @font-lock-function-name-face)
+     ;; Module — preprocessor face (it's a namespace boundary)
+     (module_decl name: (type_identifier) @font-lock-preprocessor-face)
+     ;; Alias / refinement — type face (they ARE types)
      (type_alias name: (type_identifier) @font-lock-type-face)
-     (refinement_type name: (type_identifier) @font-lock-type-face)
-     (trait_decl name: (type_identifier) @font-lock-type-face)
-     (module_decl name: (type_identifier) @font-lock-type-face))
+     (refinement_type name: (type_identifier) @font-lock-type-face))
 
    :language 'aski
    :feature 'constructor
-   '((variant (type_identifier) @font-lock-constant-face)
+   '(;; Variants are constants — they're fixed identity values
+     (variant (type_identifier) @font-lock-constant-face)
+     ;; Match patterns are also variants
      (match_arm_pattern (type_identifier) @font-lock-constant-face))
 
    :language 'aski
@@ -117,15 +131,20 @@
 
    :language 'aski
    :feature 'variable
-   '((instance_ref) @font-lock-variable-use-face
-     (param (instance_ref) @font-lock-variable-use-face)
-     (binding_decl name: (instance_ref) @font-lock-variable-use-face)
-     (label (identifier) @font-lock-type-face))
+   '(;; @Instance references — variable face
+     (instance_ref) @font-lock-variable-use-face
+     ;; Parameters — variable-name face (definition site)
+     (param (instance_ref) @font-lock-variable-name-face)
+     ;; Binding declarations — variable-name face (definition site)
+     (binding_decl name: (instance_ref) @font-lock-variable-name-face)
+     ;; Loop labels
+     (label (identifier) @font-lock-preprocessor-face))
 
    :language 'aski
    :feature 'operator
    :override t
-   '((binary_expr "+" @font-lock-operator-face)
+   '(;; Arithmetic / comparison operators
+     (binary_expr "+" @font-lock-operator-face)
      (binary_expr "-" @font-lock-operator-face)
      (binary_expr "*" @font-lock-operator-face)
      (binary_expr "/" @font-lock-operator-face)
@@ -140,11 +159,14 @@
      (binary_expr "||" @font-lock-operator-face)
      (range_expr ".." @font-lock-operator-face)
      (range_expr "..=" @font-lock-operator-face)
-     (error_propagation_expr "?" @font-lock-operator-face)
-     (borrow_ref ":" @font-lock-misc-punctuation-face)
-     (mutable_borrow_ref "~" @font-lock-misc-punctuation-face)
-     (instance_ref "@" @font-lock-misc-punctuation-face)
-     (const_ref "!" @font-lock-misc-punctuation-face))
+     ;; ? error propagation — keyword face (it's control flow)
+     (error_propagation_expr "?" @font-lock-keyword-face)
+     ;; @ : ~ ! sigils — these are the unique aski markers
+     ;; Use keyword face so they POP visually against variable/type names
+     (borrow_ref ":" @font-lock-keyword-face)
+     (mutable_borrow_ref "~" @font-lock-keyword-face)
+     (instance_ref "@" @font-lock-keyword-face)
+     (const_ref "!" @font-lock-keyword-face))
 
    :language 'aski
    :feature 'punctuation
