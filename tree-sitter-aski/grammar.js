@@ -1,8 +1,8 @@
 /// <reference types="tree-sitter-cli/dsl" />
 // @ts-check
 
-// Aski v0.7 — tree-sitter grammar
-// Authoritative spec: encoder/design/v0.7/syntax.aski
+// Aski v0.8 — tree-sitter grammar
+// Authoritative spec: encoder/design/v0.8/syntax.aski
 
 const PREC = {
   RETURN:      1,
@@ -32,6 +32,7 @@ module.exports = grammar({
     [$.variant, $.trait_decl, $.module_decl],
     [$.variant, $.module_decl],
     [$.binding_decl, $._primary_expr],
+    [$.sub_type_new, $.binding_decl, $._primary_expr],
     [$.binding_init, $._primary_expr],
     [$._primary_expr, $.closure],
     [$.binding_decl, $._primary_expr, $.closure],
@@ -43,6 +44,17 @@ module.exports = grammar({
     [$.impl_member],
     [$.struct_construction_arg],
     [$.where_clause],
+    [$.sub_type_decl, $._primary_expr],
+    [$.sub_type_new, $.same_type_new],
+    [$.sub_type_new, $._primary_expr],
+    [$.sub_type_new, $.binding_decl, $._primary_expr, $.closure],
+    [$.same_type_new, $.binding_init, $._primary_expr],
+    [$.same_type_new, $.binding_init],
+    [$.mutable_borrow_ref, $.mutable_new],
+    [$.mutable_borrow_ref, $.mutable_set],
+    [$.sub_type_decl, $._primary_expr, $.closure],
+    [$.commit_arm],
+    [$.backtrack_arm],
   ],
 
   rules: {
@@ -52,7 +64,6 @@ module.exports = grammar({
       $.domain_decl,
       $.struct_decl,
       $.const_decl,
-      $.function_def,
       $.trait_decl,
       $.trait_impl,
       $.inherent_impl,
@@ -248,10 +259,11 @@ module.exports = grammar({
 
     variant: $ => seq(
       $.type_identifier,
-      optional(seq(
-        token.immediate('('),
-        $._type,
-        ')',
+      optional(choice(
+        // Newtype variant: Variant(Type)
+        seq(token.immediate('('), $._type, ')'),
+        // Struct variant: Variant { Field Type ... }
+        seq('{', repeat1($.struct_field), '}'),
       )),
     ),
 
@@ -315,11 +327,55 @@ module.exports = grammar({
 
     function_body: $ => seq('[', repeat($._statement), ']'),
 
+    // Matching body: (| arms |) — pattern dispatch, each arm returns
+    matching_body: $ => seq('(|', repeat1($.match_method_arm), '|)'),
+
+    // Method body: either computed [...] or matching (| ... |)
+    _method_body: $ => choice($.matching_body, $.function_body),
+
+    // Match method arm: commit (patterns) or backtrack [patterns]
+    match_method_arm: $ => choice($.commit_arm, $.backtrack_arm),
+
+    // (patterns) result {guard?}
+    commit_arm: $ => seq(
+      '(',
+      repeat1($._arm_pattern),
+      ')',
+      $._expr,
+      optional($.arm_guard),
+    ),
+
+    // [patterns] result {guard?}
+    backtrack_arm: $ => seq(
+      '[',
+      repeat1($._arm_pattern),
+      ']',
+      $._expr,
+      optional($.arm_guard),
+    ),
+
+    // {guard_expr} — Saturnian gate on an arm
+    arm_guard: $ => seq('{', $._expr, '}'),
+
+    // Patterns inside match arms
+    _arm_pattern: $ => choice(
+      $.type_identifier,
+      $.wildcard,
+      $.instance_ref,
+      $.boolean_literal,
+      $.string_literal,
+    ),
+
     // =========================================================
     // Statements (inside [] bodies)
     // =========================================================
 
     _statement: $ => choice(
+      $.same_type_new,
+      $.sub_type_new,
+      $.mutable_new,
+      $.mutable_set,
+      $.sub_type_decl,
       $.binding_decl,
       $.binding_init,
       $.return_expr,
@@ -332,13 +388,63 @@ module.exports = grammar({
       $._expr,
     ),
 
-    // @Name Type — declare a local binding
-    binding_decl: $ => prec.dynamic(2, seq(
+    // v0.8: @Name.new(args) — same-type binding (name matches existing type)
+    same_type_new: $ => seq(
+      field('name', $.instance_ref),
+      token.immediate('.'),
+      'new',
+      token.immediate('('),
+      repeat($._expr),
+      ')',
+    ),
+
+    // v0.8: @Name Type.new(args) — sub-type binding (creates wrapper)
+    sub_type_new: $ => seq(
+      field('name', $.instance_ref),
+      field('type', $._type),
+      token.immediate('.'),
+      'new',
+      token.immediate('('),
+      repeat($._expr),
+      ')',
+    ),
+
+    // v0.8: ~@Name Type.new(args) — mutable binding
+    mutable_new: $ => seq(
+      '~',
+      field('name', $.instance_ref),
+      field('type', $._type),
+      token.immediate('.'),
+      'new',
+      token.immediate('('),
+      repeat($._expr),
+      ')',
+    ),
+
+    // v0.8: ~@Name.set(expr) — mutable set
+    mutable_set: $ => seq(
+      '~',
+      field('name', $.instance_ref),
+      token.immediate('.'),
+      'set',
+      token.immediate('('),
+      $._expr,
+      ')',
+    ),
+
+    // v0.8: Name Type — two-step sub-type declaration (no @)
+    sub_type_decl: $ => prec.dynamic(2, seq(
+      field('name', $.type_identifier),
+      field('type', $._type),
+    )),
+
+    // Legacy v0.7: @Name Type — declare a local binding (kept for compat)
+    binding_decl: $ => prec.dynamic(1, seq(
       field('name', choice($.instance_ref, $.self_ref)),
       field('type', $._type),
     )),
 
-    // @Name.new(expr) — initialize
+    // Legacy v0.7: @Name.new(expr) — initialize (kept for compat)
     binding_init: $ => seq(
       choice($.instance_ref, $.self_ref),
       token.immediate('.'),
@@ -696,12 +802,12 @@ module.exports = grammar({
     )),
 
     impl_member: $ => choice(
-      // Method impl (possibly with body)
+      // Method impl (possibly with body — computed or matching)
       seq(
         field('name', $.identifier),
         $.param_list,
         optional(field('return_type', $._type)),
-        optional($.function_body),
+        optional($._method_body),
       ),
       // Associated type: TypeName ConcreteType
       seq($.type_identifier, $._type),
@@ -724,7 +830,7 @@ module.exports = grammar({
       $.param_list,
       optional(field('return_type', $._type)),
       repeat($.contract),
-      $.function_body,
+      $._method_body,
       repeat($.contract),
     ),
 

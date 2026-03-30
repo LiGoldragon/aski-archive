@@ -1,4 +1,4 @@
-;; Aski v0.7 — syntax highlighting queries
+;; Aski v0.8 — syntax highlighting queries
 ;; Modeled after tree-sitter-rust's highlights.scm for deep highlighting.
 
 ;; =============================================================
@@ -40,9 +40,26 @@
 (param (borrow_ref (instance_ref) @variable.parameter))
 (param (mutable_borrow_ref (instance_ref) @variable.parameter))
 
-;; Binding declarations
+;; Legacy binding declarations
 (binding_decl name: (instance_ref) @variable)
 (binding_init (instance_ref) @variable)
+
+;; v0.8: same-type binding
+(same_type_new name: (instance_ref) @variable)
+
+;; v0.8: sub-type binding
+(sub_type_new name: (instance_ref) @variable)
+
+;; v0.8: mutable binding
+(mutable_new name: (instance_ref) @variable)
+(mutable_new "~" @punctuation.special)
+
+;; v0.8: mutable set
+(mutable_set name: (instance_ref) @variable)
+(mutable_set "~" @punctuation.special)
+
+;; v0.8: sub-type declaration (no @)
+(sub_type_decl name: (type_identifier) @variable)
 
 ;; =============================================================
 ;; Borrow / mutable borrow symbols
@@ -87,8 +104,14 @@
 
 (variant (type_identifier) @constructor)
 
-;; Match arm patterns — variants
+;; Match arm patterns — inline (| |) variants
 (match_arm_pattern (type_identifier) @constructor)
+
+;; v0.8: commit arm patterns
+(commit_arm (type_identifier) @constructor)
+
+;; v0.8: backtrack arm patterns
+(backtrack_arm (type_identifier) @constructor)
 
 ;; =============================================================
 ;; Built-in types
@@ -122,14 +145,16 @@
 (trait_bound "&" @punctuation.special)
 
 ;; =============================================================
-;; Functions
+;; Methods (v0.8: no free functions)
 ;; =============================================================
 
-;; Function definition
-(function_def name: (identifier) @function)
+;; Trait method signatures
+(trait_method_sig name: (identifier) @function)
+(trait_method_default name: (identifier) @function)
 
-;; Function call
-(function_call_expr (identifier) @function.call)
+;; Impl methods
+(impl_member name: (identifier) @function)
+(inherent_method name: (identifier) @function)
 
 ;; Method access (camelCase after .)
 (access_expr (_) @function.method
@@ -154,20 +179,12 @@
 ;; Supertraits (type_identifiers inside trait_decl before trait_body)
 (trait_decl (type_identifier) @type.interface)
 
-;; Trait method signatures
-(trait_method_sig name: (identifier) @function)
-(trait_method_default name: (identifier) @function)
-
 ;; =============================================================
 ;; Trait impl
 ;; =============================================================
 
 (trait_impl trait_name: (type_identifier) @type.interface)
 (trait_impl for_type: (type_identifier) @type)
-
-;; Impl methods
-(impl_member name: (identifier) @function)
-(inherent_method name: (identifier) @function)
 
 ;; =============================================================
 ;; Inherent impl
@@ -219,10 +236,19 @@
 ;; Match / dispatch delimiters
 ;; =============================================================
 
+;; Inline match (| |)
 (match_expr "(|" @keyword.control)
 (match_expr "|)" @keyword.control)
 (for_each_expr "(|" @keyword.control)
 (for_each_expr "|)" @keyword.control)
+
+;; v0.8: matching method body (| |)
+(matching_body "(|" @keyword.control)
+(matching_body "|)" @keyword.control)
+
+;; v0.8: per-arm guard {} — structural constraint
+(arm_guard "{" @attribute)
+(arm_guard "}" @attribute)
 
 ;; Match arm or-patterns
 (match_arm_pattern "|" @punctuation.delimiter)
@@ -292,6 +318,8 @@
 
 (function_body "[" @punctuation.bracket)
 (function_body "]" @punctuation.bracket)
+(matching_body "(|" @punctuation.bracket)
+(matching_body "|)" @punctuation.bracket)
 (param_list "(" @punctuation.bracket)
 (param_list ")" @punctuation.bracket)
 (trait_body "[" @punctuation.bracket)
