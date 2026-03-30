@@ -1,12 +1,12 @@
 ;;; aski-ts-mode.el --- Tree-sitter mode for aski -*- lexical-binding: t; -*-
 
 ;; Author: Li
-;; Version: 0.1.0
+;; Version: 0.2.0
 ;; Keywords: languages
 ;; Package-Requires: ((emacs "29.1"))
 
 ;;; Commentary:
-;; Tree-sitter powered major mode for .aski files.
+;; Tree-sitter powered major mode for .aski files (v0.8).
 ;; Requires the tree-sitter-aski grammar to be installed.
 ;;
 ;; Install grammar: M-x treesit-install-language-grammar RET aski
@@ -28,8 +28,6 @@
 ;; Grammar source for treesit-install-language-grammar
 (add-to-list 'treesit-language-source-alist
              '(aski "https://github.com/Criome/aski" nil "tree-sitter-aski/src"))
-
-;; ── Font-lock ──
 
 ;; ── Font-lock — standard faces only (like rust-ts-mode) ──
 
@@ -62,19 +60,26 @@
 
    :language 'aski
    :feature 'keyword
-   '(;; ^ return — keyword face, these are control flow
+   '(;; ^ return — keyword face, control flow
      (return_expr "^" @font-lock-keyword-face)
      ;; > yield — also control flow
      (yield_expr ">" @font-lock-keyword-face)
-     ;; (| |) match delimiters — keyword face, these replace match/if/for
+     ;; (| |) match delimiters — keyword face, replaces match/if/for
      (match_expr "(|" @font-lock-keyword-face)
      (match_expr "|)" @font-lock-keyword-face)
+     ;; v0.8: matching method bodies (| |)
+     (matching_body "(|" @font-lock-keyword-face)
+     (matching_body "|)" @font-lock-keyword-face)
+     ;; For-each match
      (for_each_expr "(|" @font-lock-keyword-face)
      (for_each_expr "|)" @font-lock-keyword-face)
      ;; Pub — keyword-like
      (pub_decl "Pub" @font-lock-keyword-face)
-     ;; # contract — preprocessor (it's a compile-time constraint)
-     (contract "#" @font-lock-preprocessor-face))
+     ;; # contract — preprocessor (compile-time constraint)
+     (contract "#" @font-lock-preprocessor-face)
+     ;; v0.8: {} per-arm guard — preprocessor (structural constraint)
+     (arm_guard "{" @font-lock-preprocessor-face)
+     (arm_guard "}" @font-lock-preprocessor-face))
 
    :language 'aski
    :feature 'type
@@ -85,13 +90,13 @@
    :language 'aski
    :feature 'definition
    :override t
-   '(;; Domain declaration — preprocessor face (it's defining a new type)
+   '(;; Domain declaration — preprocessor face (defining a new type)
      (domain_decl name: (type_identifier) @font-lock-preprocessor-face)
-     ;; Struct — property-name face (it defines a structure)
+     ;; Struct — property-name face (defines a structure)
      (struct_decl name: (type_identifier) @font-lock-variable-name-face)
-     ;; Trait — function-name face (it defines behavior contracts)
+     ;; Trait — function-name face (defines behavior contracts)
      (trait_decl name: (type_identifier) @font-lock-function-name-face)
-     ;; Module — preprocessor face (it's a namespace boundary)
+     ;; Module — preprocessor face (namespace boundary)
      (module_decl name: (type_identifier) @font-lock-preprocessor-face)
      ;; Alias / refinement — type face (they ARE types)
      (type_alias name: (type_identifier) @font-lock-type-face)
@@ -100,10 +105,14 @@
    :language 'aski
    :feature 'constructor
    :override t
-   '(;; Variants are constants — they're fixed identity values
+   '(;; Variants are constants — fixed identity values
      (variant (type_identifier) @font-lock-constant-face)
-     ;; Match patterns are also variants
-     (match_arm_pattern (type_identifier) @font-lock-constant-face))
+     ;; Match patterns in inline (| |) are also variants
+     (match_arm_pattern (type_identifier) @font-lock-constant-face)
+     ;; v0.8: commit arm patterns
+     (commit_arm (type_identifier) @font-lock-constant-face)
+     ;; v0.8: backtrack arm patterns
+     (backtrack_arm (type_identifier) @font-lock-constant-face))
 
    :language 'aski
    :feature 'builtin
@@ -116,8 +125,7 @@
 
    :language 'aski
    :feature 'function
-   '((function_def name: (identifier) @font-lock-function-name-face)
-     (function_call_expr (identifier) @font-lock-function-call-face)
+   '(;; v0.8: no function_def — all methods are in impls
      (trait_method_sig name: (identifier) @font-lock-function-name-face)
      (trait_method_default name: (identifier) @font-lock-function-name-face)
      (impl_member name: (identifier) @font-lock-function-name-face)
@@ -136,7 +144,17 @@
      (instance_ref) @font-lock-variable-use-face
      ;; Parameters — variable-name face (definition site)
      (param (instance_ref) @font-lock-variable-name-face)
-     ;; Binding declarations — variable-name face (definition site)
+     ;; v0.8: same-type binding — variable-name face (definition site)
+     (same_type_new name: (instance_ref) @font-lock-variable-name-face)
+     ;; v0.8: sub-type binding — variable-name face
+     (sub_type_new name: (instance_ref) @font-lock-variable-name-face)
+     ;; v0.8: mutable binding — variable-name face
+     (mutable_new name: (instance_ref) @font-lock-variable-name-face)
+     ;; v0.8: mutable set — variable-use face
+     (mutable_set name: (instance_ref) @font-lock-variable-use-face)
+     ;; v0.8: sub-type declaration — variable-name face
+     (sub_type_decl name: (type_identifier) @font-lock-variable-name-face)
+     ;; Legacy binding declarations
      (binding_decl name: (instance_ref) @font-lock-variable-name-face)
      ;; Loop labels
      (label (identifier) @font-lock-preprocessor-face))
@@ -160,14 +178,17 @@
      (binary_expr "||" @font-lock-operator-face)
      (range_expr ".." @font-lock-operator-face)
      (range_expr "..=" @font-lock-operator-face)
-     ;; ? error propagation — keyword face (it's control flow)
+     ;; ? error propagation — keyword face (control flow)
      (error_propagation_expr "?" @font-lock-keyword-face)
-     ;; @ : ~ ! sigils — these are the unique aski markers
-     ;; Use keyword face so they POP visually against variable/type names
+     ;; @ : ~ ! sigils — the unique aski markers
+     ;; Use keyword face so they POP visually
      (borrow_ref ":" @font-lock-keyword-face)
      (mutable_borrow_ref "~" @font-lock-keyword-face)
      (instance_ref "@" @font-lock-keyword-face)
-     (const_ref "!" @font-lock-keyword-face))
+     (const_ref "!" @font-lock-keyword-face)
+     ;; v0.8: ~ on mutable bindings
+     (mutable_new "~" @font-lock-keyword-face)
+     (mutable_set "~" @font-lock-keyword-face))
 
    :language 'aski
    :feature 'punctuation
@@ -188,6 +209,10 @@
      ((parent-is "domain_decl") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "struct_decl") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "function_body") parent-bol ,aski-ts-mode-indent-offset)
+     ((parent-is "matching_body") parent-bol ,aski-ts-mode-indent-offset)
+     ((parent-is "commit_arm") parent-bol ,aski-ts-mode-indent-offset)
+     ((parent-is "backtrack_arm") parent-bol ,aski-ts-mode-indent-offset)
+     ((parent-is "arm_guard") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "closure") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "match_expr") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "match_arm_body") parent-bol ,aski-ts-mode-indent-offset)
@@ -205,8 +230,7 @@
 ;; ── Navigation (defun movement) ──
 
 (defvar aski-ts-mode--defun-type-regexp
-  (regexp-opt '("function_def"
-                "domain_decl"
+  (regexp-opt '("domain_decl"
                 "struct_decl"
                 "trait_decl"
                 "trait_impl"
@@ -225,7 +249,6 @@
     ("Trait" "\\`trait_decl\\'" nil nil)
     ("Impl" "\\`trait_impl\\'" nil nil)
     ("Impl" "\\`inherent_impl\\'" nil nil)
-    ("Function" "\\`function_def\\'" nil nil)
     ("Constant" "\\`const_decl\\'" nil nil)
     ("Module" "\\`module_decl\\'" nil nil)
     ("Alias" "\\`type_alias\\'" nil nil))
@@ -235,7 +258,7 @@
 
 ;;;###autoload
 (define-derived-mode aski-ts-mode prog-mode "Aski"
-  "Tree-sitter major mode for aski."
+  "Tree-sitter major mode for aski (v0.8)."
   :group 'aski-ts
 
   ;; Comments
