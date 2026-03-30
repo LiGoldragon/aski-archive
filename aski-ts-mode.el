@@ -247,12 +247,12 @@
   (setq-local tab-width aski-ts-mode-indent-offset)
   (setq-local treesit-simple-indent-rules aski-ts-mode--indent-rules)
 
-  ;; Font-lock — four levels of progressive highlighting
+  ;; Font-lock — all features enabled (aski has no keywords; it needs
+  ;; every highlighting feature active for readable code)
   (setq-local treesit-font-lock-feature-list
-              '((comment string)
-                (keyword type definition)
-                (builtin number constant constructor)
-                (variable function property operator punctuation)))
+              '((comment string keyword type definition
+                 builtin number constant constructor
+                 variable function property operator punctuation)))
   (setq-local treesit-font-lock-settings
               aski-ts-mode--font-lock-settings)
 
