@@ -258,16 +258,10 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
                 Spanned::new(Expr::StructConstruct(name, field_pairs), span)
             });
 
-        // Function call: `camelName(args...)` — matches function calls in expressions
-        let fn_call = camel()
-            .then(
-                expr.clone()
-                    .separated_by(skip_newlines())
-                    .allow_trailing()
-                    .delimited_by(tok(Token::LParen), tok(Token::RParen)),
-            )
-            .map_with_span(|(name, args), span| {
-                Spanned::new(Expr::FnCall(name, args), span)
+        // camelCase bare — method name reference (no free function calls in v0.8)
+        let camel_name = camel()
+            .map_with_span(|name, span| {
+                Spanned::new(Expr::BareName(name), span)
             });
 
         // Bare PascalCase — variant or type reference
@@ -277,10 +271,6 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
             });
 
         // Bare camelCase — identifier
-        let camel_bare = camel()
-            .map_with_span(|name, span| {
-                Spanned::new(Expr::BareName(name), span)
-            });
 
         // Atom — the simplest expressions
         let atom = choice((
@@ -296,9 +286,8 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
             group,
             stdout,
             struct_construct,
-            fn_call,
             pascal_bare,
-            camel_bare,
+            camel_name,
         ));
 
         // Dot access chain: `expr.name` or `expr.name(args)` (method call with args)
@@ -397,34 +386,86 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
 fn statement() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + Clone {
     let expr = expr_parser();
 
-    // Binding new: `@Name.new([expr])` or `@Name.new(expr)`
-    let binding_new = tok(Token::At)
+    // v0.8 binding forms:
+
+    // Sub-type binding: `@Name Type.new(args)` — creates wrapper
+    let subtype_new = tok(Token::At)
+        .ignore_then(pascal())
+        .then(type_ref())
+        .then_ignore(tok(Token::Dot))
+        .then_ignore(filter(|t: &Token| *t == Token::CamelIdent("new".into())))
+        .then(
+            expr.clone()
+                .separated_by(skip_newlines())
+                .allow_trailing()
+                .delimited_by(tok(Token::LParen), tok(Token::RParen)),
+        )
+        .map_with_span(|((name, tr), args), span| {
+            Spanned::new(Expr::SubTypeNew(name, tr, args), span)
+        });
+
+    // Same-type binding: `@Name.new(args)` — name matches existing type
+    let same_type_new = tok(Token::At)
         .ignore_then(pascal())
         .then_ignore(tok(Token::Dot))
         .then_ignore(filter(|t: &Token| *t == Token::CamelIdent("new".into())))
         .then(
-            // The argument inside parens — could be a single expr or [expr]
             expr.clone()
-                .repeated()
-                .at_least(1)
+                .separated_by(skip_newlines())
+                .allow_trailing()
                 .delimited_by(tok(Token::LParen), tok(Token::RParen)),
         )
         .map_with_span(|(name, args), span| {
-            let value = args.into_iter().next().unwrap();
-            Spanned::new(Expr::BindingNew(name, Box::new(value)), span)
+            Spanned::new(Expr::SameTypeNew(name, args), span)
         });
 
-    // Binding declaration: `@Name Type`
-    let binding_decl = tok(Token::At)
+    // Mutable set: `~@Name.set(expr)`
+    let mutable_set = tok(Token::Tilde)
+        .ignore_then(tok(Token::At))
+        .ignore_then(pascal())
+        .then_ignore(tok(Token::Dot))
+        .then_ignore(filter(|t: &Token| *t == Token::CamelIdent("set".into())))
+        .then(
+            expr.clone()
+                .delimited_by(tok(Token::LParen), tok(Token::RParen)),
+        )
+        .map_with_span(|(name, val), span| {
+            Spanned::new(Expr::MutableSet(name, Box::new(val)), span)
+        });
+
+    // Mutable binding: `~@Name Type.new(args)`
+    let mutable_new = tok(Token::Tilde)
+        .ignore_then(tok(Token::At))
         .ignore_then(pascal())
         .then(type_ref())
-        .map_with_span(|(name, tr), span| {
-            Spanned::new(Expr::BindingDecl(name, tr), span)
+        .then_ignore(tok(Token::Dot))
+        .then_ignore(filter(|t: &Token| *t == Token::CamelIdent("new".into())))
+        .then(
+            expr.clone()
+                .separated_by(skip_newlines())
+                .allow_trailing()
+                .delimited_by(tok(Token::LParen), tok(Token::RParen)),
+        )
+        .map_with_span(|((name, tr), args), span| {
+            Spanned::new(Expr::MutableNew(name, tr, args), span)
         });
 
+    // Two-step declaration: `Name Type` (no @)
+    let subtype_decl = pascal()
+        .then(type_ref())
+        .map_with_span(|(name, tr), span| {
+            Spanned::new(Expr::SubTypeDecl(name, tr), span)
+        });
+
+    // Deferred allocation: `@Name.new(args)` after a SubTypeDecl
+    // (structurally same as same_type_new, resolved semantically later)
+
     choice((
-        binding_new,
-        binding_decl,
+        mutable_set,
+        mutable_new,
+        subtype_new,
+        same_type_new,
+        subtype_decl,
         expr,
     ))
 }
@@ -481,7 +522,97 @@ fn method_sig() -> impl Parser<Token, MethodSig, Error = Simple<Token>> + Clone 
         })
 }
 
-/// Method definition for impl blocks: `name(params) ReturnType [ body ]`
+/// Pattern inside a match arm.
+fn match_pattern() -> impl Parser<Token, Pattern, Error = Simple<Token>> + Clone {
+    let wildcard = tok(Token::Underscore).map(|_| Pattern::Wildcard);
+
+    let variant = pascal().map(|name| match name.as_str() {
+        "True" => Pattern::BoolLit(true),
+        "False" => Pattern::BoolLit(false),
+        _ => Pattern::Variant(name),
+    });
+
+    let string_pat = string_lit().map(Pattern::StringLit);
+
+    let instance_bind = tok(Token::At)
+        .ignore_then(pascal())
+        .map(Pattern::InstanceBind);
+
+    choice((wildcard, string_pat, instance_bind, variant))
+}
+
+/// A single match method arm: commit `(patterns) result {guard?}`
+/// or backtrack `[patterns] result {guard?}`
+fn match_method_arm() -> impl Parser<Token, MatchMethodArm, Error = Simple<Token>> + Clone {
+    let patterns = match_pattern()
+        .separated_by(skip_newlines())
+        .at_least(1);
+
+    // Commit arm: (patterns) result {guard?}
+    let commit_arm = patterns.clone()
+        .delimited_by(tok(Token::LParen), tok(Token::RParen))
+        .then(skip_newlines().ignore_then(expr_parser()))
+        .then(
+            skip_newlines()
+                .ignore_then(
+                    expr_parser()
+                        .delimited_by(tok(Token::LBrace), tok(Token::RBrace))
+                )
+                .or_not()
+        )
+        .map_with_span(|((pats, body_expr), guard), span| {
+            MatchMethodArm {
+                kind: ArmKind::Commit,
+                patterns: pats,
+                body: vec![body_expr],
+                guard: guard.map(|g| Box::new(g)),
+                span,
+            }
+        });
+
+    // Backtrack arm: [patterns] result {guard?}
+    let backtrack_arm = patterns
+        .delimited_by(tok(Token::LBracket), tok(Token::RBracket))
+        .then(skip_newlines().ignore_then(expr_parser()))
+        .then(
+            skip_newlines()
+                .ignore_then(
+                    expr_parser()
+                        .delimited_by(tok(Token::LBrace), tok(Token::RBrace))
+                )
+                .or_not()
+        )
+        .map_with_span(|((pats, body_expr), guard), span| {
+            MatchMethodArm {
+                kind: ArmKind::Backtrack,
+                patterns: pats,
+                body: vec![body_expr],
+                guard: guard.map(|g| Box::new(g)),
+                span,
+            }
+        });
+
+    skip_newlines().ignore_then(choice((commit_arm, backtrack_arm)))
+}
+
+/// Matching body: `(| arm1 arm2 ... |)` — pattern dispatch
+fn matching_body() -> impl Parser<Token, Body, Error = Simple<Token>> + Clone {
+    match_method_arm()
+        .repeated()
+        .at_least(1)
+        .then_ignore(skip_newlines())
+        .delimited_by(tok(Token::CompositionOpen), tok(Token::CompositionClose))
+        .map(Body::MatchBody)
+}
+
+/// Method body: either computed `[...]` or matching `(| ... |)`
+fn method_body() -> impl Parser<Token, Body, Error = Simple<Token>> + Clone {
+    choice((matching_body(), body()))
+}
+
+/// Method definition for impl blocks:
+/// `name(params) ReturnType [ body ]` — computed
+/// `name(params) ReturnType (| arms |)` — matching
 fn method_def() -> impl Parser<Token, MethodDef, Error = Simple<Token>> + Clone {
     camel()
         .then(
@@ -491,7 +622,7 @@ fn method_def() -> impl Parser<Token, MethodDef, Error = Simple<Token>> + Clone 
                 .delimited_by(tok(Token::LParen), tok(Token::RParen)),
         )
         .then(type_ref().or_not())
-        .then(body())
+        .then(method_body())
         .map_with_span(|(((name, params), output), body), span| {
             MethodDef {
                 name,
@@ -520,6 +651,7 @@ fn domain_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
                         .map_with_span(|(name, wraps), span| Variant {
                             name,
                             wraps,
+                            fields: None,
                             span,
                         }),
                 )
@@ -648,28 +780,6 @@ fn impl_block() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
     choice((trait_impl, inherent_impl))
 }
 
-/// Function declaration: `name(@Input) ReturnType [ body ]`
-fn function_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
-    camel()
-        .then(
-            param()
-                .separated_by(skip_newlines())
-                .allow_trailing()
-                .delimited_by(tok(Token::LParen), tok(Token::RParen)),
-        )
-        .then(type_ref().or_not())
-        .then(body())
-        .map_with_span(|(((name, params), output), body), span| {
-            Item::Function(FunctionDecl {
-                name,
-                params,
-                output,
-                body,
-                span,
-            })
-        })
-}
-
 /// Constant declaration: `!Name Type {value}`
 fn const_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
     tok(Token::Bang)
@@ -705,7 +815,6 @@ fn item() -> impl Parser<Token, Spanned<Item>, Error = Simple<Token>> {
         struct_decl(),
         trait_decl(),
         impl_block(),
-        function_decl(),
     ))
     .map_with_span(|item, span| Spanned::new(item, span))
 }
@@ -790,17 +899,17 @@ mod tests {
     }
 
     #[test]
-    fn parse_v06_function() {
-        let src = "add(@Addition) U32 [ ^(@Addition.Left + @Addition.Right) ]";
+    fn parse_inherent_method() {
+        let src = "Addition [ add(:@Self) U32 [ ^(@Self.Left + @Self.Right) ] ]";
         let items = parse_source(src).unwrap();
         assert_eq!(items.len(), 1);
         match &items[0].node {
-            Item::Function(f) => {
-                assert_eq!(f.name, "add");
-                assert_eq!(f.params.len(), 1);
-                assert!(matches!(&f.params[0], Param::Owned(s) if s == "Addition"));
+            Item::InherentImpl(ii) => {
+                assert_eq!(ii.type_name, "Addition");
+                assert_eq!(ii.methods.len(), 1);
+                assert_eq!(ii.methods[0].name, "add");
             }
-            other => panic!("expected Function, got {:?}", other),
+            other => panic!("expected InherentImpl, got {:?}", other),
         }
     }
 
@@ -844,5 +953,123 @@ mod tests {
         let src = "Element (Fire Earth Air Water)\nModality (Cardinal Fixed Mutable)";
         let items = parse_source(src).unwrap();
         assert_eq!(items.len(), 2);
+    }
+
+    // === v0.8 tests ===
+
+    #[test]
+    fn parse_matching_method() {
+        let src = r#"Element [
+  describe(:@Self) String (|
+    (Fire)  "passionate"
+    (Earth) "grounded"
+    (Air)   "intellectual"
+    (Water) "intuitive"
+  |)
+]"#;
+        let items = parse_source(src).unwrap();
+        assert_eq!(items.len(), 1);
+        match &items[0].node {
+            Item::InherentImpl(ii) => {
+                assert_eq!(ii.type_name, "Element");
+                assert_eq!(ii.methods.len(), 1);
+                assert_eq!(ii.methods[0].name, "describe");
+                match &ii.methods[0].body {
+                    Body::MatchBody(arms) => {
+                        assert_eq!(arms.len(), 4);
+                        assert!(matches!(arms[0].kind, ArmKind::Commit));
+                        assert_eq!(arms[0].patterns.len(), 1);
+                        assert!(matches!(&arms[0].patterns[0], Pattern::Variant(v) if v == "Fire"));
+                    }
+                    other => panic!("expected MatchBody, got {:?}", other),
+                }
+            }
+            other => panic!("expected InherentImpl, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parse_same_type_binding() {
+        let src = "Main [ @Radius.new(Value(5.0)) ]";
+        let items = parse_source(src).unwrap();
+        assert_eq!(items.len(), 1);
+        match &items[0].node {
+            Item::Main(m) => {
+                match &m.body {
+                    Body::Block(stmts) => {
+                        assert_eq!(stmts.len(), 1);
+                        assert!(matches!(&stmts[0].node, Expr::SameTypeNew(name, _) if name == "Radius"));
+                    }
+                    other => panic!("expected Block, got {:?}", other),
+                }
+            }
+            other => panic!("expected Main, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parse_subtype_binding() {
+        let src = "Main [ @Area F64.new(42.0) ]";
+        let items = parse_source(src).unwrap();
+        assert_eq!(items.len(), 1);
+        match &items[0].node {
+            Item::Main(m) => {
+                match &m.body {
+                    Body::Block(stmts) => {
+                        assert_eq!(stmts.len(), 1);
+                        assert!(matches!(&stmts[0].node, Expr::SubTypeNew(name, _, _) if name == "Area"));
+                    }
+                    other => panic!("expected Block, got {:?}", other),
+                }
+            }
+            other => panic!("expected Main, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parse_matching_method_with_wildcard() {
+        let src = r#"Element [
+  isFire(:@Self) Bool (|
+    (Fire) True
+    (_)    False
+  |)
+]"#;
+        let items = parse_source(src).unwrap();
+        match &items[0].node {
+            Item::InherentImpl(ii) => {
+                match &ii.methods[0].body {
+                    Body::MatchBody(arms) => {
+                        assert_eq!(arms.len(), 2);
+                        assert!(matches!(&arms[1].patterns[0], Pattern::Wildcard));
+                    }
+                    other => panic!("expected MatchBody, got {:?}", other),
+                }
+            }
+            other => panic!("expected InherentImpl, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parse_multi_value_matching() {
+        let src = r#"Element [
+  classify(:@Self @Modality) String (|
+    (Fire Cardinal) "initiator"
+    (_ _)           "other"
+  |)
+]"#;
+        let items = parse_source(src).unwrap();
+        match &items[0].node {
+            Item::InherentImpl(ii) => {
+                match &ii.methods[0].body {
+                    Body::MatchBody(arms) => {
+                        assert_eq!(arms[0].patterns.len(), 2);
+                        assert!(matches!(&arms[0].patterns[0], Pattern::Variant(v) if v == "Fire"));
+                        assert!(matches!(&arms[0].patterns[1], Pattern::Variant(v) if v == "Cardinal"));
+                    }
+                    other => panic!("expected MatchBody, got {:?}", other),
+                }
+            }
+            other => panic!("expected InherentImpl, got {:?}", other),
+        }
     }
 }

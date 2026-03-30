@@ -14,7 +14,7 @@ impl<T> Spanned<T> {
     }
 }
 
-/// Top-level item in an aski v0.6 source file.
+/// Top-level item in an aski v0.8 source file.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
     /// Domain declaration: `Name (Variant1 Variant2 ...)`
@@ -27,8 +27,6 @@ pub enum Item {
     TraitImpl(TraitImplDecl),
     /// Inherent impl: `TypeName [methods]`
     InherentImpl(InherentImplDecl),
-    /// Function: `name(@Input) ReturnType [ body ]`
-    Function(FunctionDecl),
     /// Constant: `!Name Type {value}`
     Const(ConstDecl),
     /// Main entry point: `Main [ body ]`
@@ -44,11 +42,17 @@ pub struct DomainDecl {
 }
 
 /// A variant in a domain.
+/// Three forms:
+///   `Variant`              — unit (no data)
+///   `Variant(Type)`        — newtype wrap (solar)
+///   `Variant { fields }`   — struct variant (saturnian)
 #[derive(Debug, Clone, PartialEq)]
 pub struct Variant {
     pub name: String,
     /// Optional wrapped type: `Some(T)` wraps T.
     pub wraps: Option<TypeRef>,
+    /// Optional struct fields: `Variant { Field Type ... }`
+    pub fields: Option<Vec<Field>>,
     pub span: Span,
 }
 
@@ -110,18 +114,9 @@ pub struct MethodSig {
 }
 
 /// Method definition (in impl blocks).
+/// Body can be computed `[...]` or matching `(| ... |)`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MethodDef {
-    pub name: String,
-    pub params: Vec<Param>,
-    pub output: Option<TypeRef>,
-    pub body: Body,
-    pub span: Span,
-}
-
-/// Function declaration.
-#[derive(Debug, Clone, PartialEq)]
-pub struct FunctionDecl {
     pub name: String,
     pub params: Vec<Param>,
     pub output: Option<TypeRef>,
@@ -145,21 +140,21 @@ pub struct MainDecl {
     pub span: Span,
 }
 
-/// A parameter in a function/method signature.
-/// v0.6: `@Type`, `:@Self`, `~@Self`, `@Name Type`
+/// A parameter in a method signature.
+/// v0.8: `@Type` (same-type), `@Name Type` (sub-type), `:@Self`, `~@Self`
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
-    /// `@Type` — owned instance of a named struct type
+    /// `@Type` — same-type: name matches existing type, moved
     Owned(String),
-    /// `@Name Type` — named param with explicit type
+    /// `@Name Type` — sub-type: creates wrapper, moved
     Named(String, TypeRef),
     /// `:@Self` — immutable borrow of self
     BorrowSelf,
     /// `~@Self` — mutable borrow of self
     MutBorrowSelf,
-    /// `:@Type` — immutable borrow of a type
+    /// `:@Type` — immutable borrow (same-type)
     Borrow(String),
-    /// `~@Type` — mutable borrow of a type
+    /// `~@Type` — mutable borrow (same-type)
     MutBorrow(String),
 }
 
@@ -184,29 +179,39 @@ impl TypeRef {
     }
 }
 
-/// Function/method body.
+/// Method body — computed or matching.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Body {
     /// Stub: `___`
     Stub,
-    /// Sequence of expressions.
+    /// Computed body: `[ stmts ]` — Luna, explicit ^return
     Block(Vec<Spanned<Expr>>),
+    /// Matching body: `(| arms |)` — pattern dispatch, each arm returns
+    MatchBody(Vec<MatchMethodArm>),
 }
 
 /// Expression.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Expr {
-    /// Binding declaration: `@Name Type` (just declares, no value yet)
-    BindingDecl(String, TypeRef),
-    /// Binding construction: `@Name.new([expr])` — assigns value to previously declared binding
-    BindingNew(String, Box<Spanned<Expr>>),
-    /// Instance reference: `@Type` or `@Name`
+    /// Same-type binding: `@Radius.new(Value(5.0))` — name matches existing type
+    SameTypeNew(String, Vec<Spanned<Expr>>),
+    /// Sub-type binding: `@Area F64.new(expr)` — creates wrapper
+    SubTypeNew(String, TypeRef, Vec<Spanned<Expr>>),
+    /// Mutable binding: `~@Counter U32.new(0)`
+    MutableNew(String, TypeRef, Vec<Spanned<Expr>>),
+    /// Mutable set: `~@Counter.set(expr)`
+    MutableSet(String, Box<Spanned<Expr>>),
+    /// Two-step declaration: `Name Type` (no @, no value yet)
+    SubTypeDecl(String, TypeRef),
+    /// Two-step allocation: `@Name.new(expr)` (after SubTypeDecl)
+    DeferredNew(String, Vec<Spanned<Expr>>),
+    /// Instance reference: `@Name`
     InstanceRef(String),
     /// Return: `^expr`
     Return(Box<Spanned<Expr>>),
     /// Field/method access: `expr.name`
     Access(Box<Spanned<Expr>>, String),
-    /// Universal match: `(| targets (pattern) result ... |)`
+    /// Inline match: `(| targets (pattern) result ... |)`
     MatchExpr(MatchExprData),
     /// Inline evaluation: `[expr expr ...]` — Luna brackets
     InlineEval(Vec<Spanned<Expr>>),
@@ -228,20 +233,20 @@ pub enum Expr {
     StdOut(Box<Spanned<Expr>>),
     /// Bare PascalCase name (variant, type, etc.)
     BareName(String),
-    /// Function call: `funcName(args...)`
-    FnCall(String, Vec<Spanned<Expr>>),
     /// Struct construction: `TypeName(Field(val) Field(val))`
     StructConstruct(String, Vec<(String, Spanned<Expr>)>),
     /// Method call with arguments: `expr.method(args...)`
     MethodCall(Box<Spanned<Expr>>, String, Vec<Spanned<Expr>>),
+    /// Error propagation: `expr?`
+    ErrorProp(Box<Spanned<Expr>>),
 }
 
-/// Data for a universal match expression: `(| targets (pattern) result ... |)`
+/// Data for an inline match expression: `(| targets (pattern) result ... |)`
 #[derive(Debug, Clone, PartialEq)]
 pub struct MatchExprData {
     /// Match targets: `@Instance`, etc.
     pub targets: Vec<Spanned<Expr>>,
-    /// Match arms: `(pattern) result`
+    /// Match arms
     pub arms: Vec<MatchArm>,
 }
 
@@ -263,12 +268,33 @@ pub enum BinOp {
     Or,
 }
 
-/// Match arm in a `(| ... |)` expression.
+/// Match arm in an inline `(| ... |)` expression.
+/// Always commit — inline match doesn't backtrack.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MatchArm {
     pub patterns: Vec<Pattern>,
     pub body: Vec<Spanned<Expr>>,
     pub span: Span,
+}
+
+/// Match arm in a matching method body `(| ... |)`.
+/// Supports commit/backtrack and per-arm guards.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MatchMethodArm {
+    pub kind: ArmKind,
+    pub patterns: Vec<Pattern>,
+    pub body: Vec<Spanned<Expr>>,
+    pub guard: Option<Box<Spanned<Expr>>>,
+    pub span: Span,
+}
+
+/// Whether a match arm commits or backtracks.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ArmKind {
+    /// `(pattern) result` — first match wins
+    Commit,
+    /// `[pattern] result` — try, if result fails, next arm
+    Backtrack,
 }
 
 /// Pattern in a match arm.
@@ -280,4 +306,18 @@ pub enum Pattern {
     BoolLit(bool),
     /// Wildcard: `_`
     Wildcard,
+    /// Or-pattern: `Fire | Air`
+    Or(Vec<Pattern>),
+    /// Sequence destructure: `(Colon At Self | @Rest)`
+    /// head patterns matched in order, tail bound to name
+    Destructure {
+        head: Vec<Pattern>,
+        tail: Option<String>,
+    },
+    /// Data-carrying variant binding: `Some(@Head)`, `Borrow(@Name)`
+    DataCarrying(String, Box<Pattern>),
+    /// String literal pattern: `("aries")`
+    StringLit(String),
+    /// Instance binding in pattern: `@Name` — binds the matched value
+    InstanceBind(String),
 }
