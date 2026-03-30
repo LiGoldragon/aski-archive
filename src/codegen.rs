@@ -1,6 +1,7 @@
-//! Rust code generation from aski v0.6.
+//! Rust code generation from aski v0.8.
 //!
 //! Primary path: source -> parse -> AST -> insert into CozoDB -> query CozoDB -> generate Rust
+//! No free functions — all behavior is methods on types.
 
 use std::collections::HashMap;
 
@@ -57,7 +58,6 @@ pub fn generate_rust_from_db_with_config(db: &DbInstance, config: &CodegenConfig
             "domain" => gen_domain_from_db(&mut out, db, name, config)?,
             "struct" => gen_struct_from_db(&mut out, db, name, config)?,
             "const" => gen_const_from_db(&mut out, db, *node_id)?,
-            "function" => gen_function_from_db(&mut out, db, *node_id, name, &variant_map, &struct_fields)?,
             "trait" => gen_trait_from_db(&mut out, db, *node_id, name)?,
             "impl" => gen_trait_impl_from_db(&mut out, db, *node_id, name, &variant_map, &struct_fields)?,
             "inherent_impl" => gen_inherent_impl_from_db(&mut out, db, *node_id, name, &variant_map, &struct_fields)?,
@@ -149,38 +149,6 @@ fn gen_const_from_db(out: &mut String, db: &DbInstance, node_id: i64) -> Result<
     Ok(())
 }
 
-fn gen_function_from_db(
-    out: &mut String,
-    db: &DbInstance,
-    node_id: i64,
-    name: &str,
-    variant_map: &HashMap<String, String>,
-    struct_fields: &HashMap<String, Vec<(String, String)>>,
-) -> Result<(), String> {
-    let params = db::query_params(db, node_id)?;
-    let return_type = db::query_return_type(db, node_id)?;
-
-    let rust_params = gen_fn_params(&params);
-    let ret = return_type.as_ref()
-        .map(|r| format!(" -> {}", aski_type_to_rust(r)))
-        .unwrap_or_default();
-    let snake = to_snake_case(name);
-
-    out.push_str(&format!("pub fn {snake}({}){ret} {{\n", rust_params));
-
-    let param_bindings = build_param_bindings(&params);
-    let ctx = ExprCtx {
-        indent: 1,
-        variant_map,
-        struct_fields,
-        bindings: param_bindings,
-        binding_types: HashMap::new(),
-        self_type: None,
-    };
-    gen_body_from_db(out, db, node_id, &ctx)?;
-    out.push_str("}\n\n");
-    Ok(())
-}
 
 fn gen_trait_from_db(
     out: &mut String,
@@ -313,34 +281,6 @@ fn gen_main_from_db(
 // Parameter generation
 // ═══════════════════════════════════════════════════════════════════
 
-/// Generate Rust param list for a free function.
-/// In v0.6, `@Type` means we take a borrow `&Type` in generated Rust.
-fn gen_fn_params(params: &[(String, Option<String>, Option<String>)]) -> String {
-    let mut parts = Vec::new();
-    for (kind, name, type_ref) in params {
-        match kind.as_str() {
-            "owned" => {
-                let t = type_ref.as_deref().unwrap_or("()");
-                let var = to_snake_case(t);
-                parts.push(format!("{}: &{}", var, t));
-            }
-            "named" => {
-                let n = name.as_deref().unwrap_or("arg");
-                let t = type_ref.as_deref().unwrap_or("()");
-                let var = to_snake_case(n);
-                parts.push(format!("{}: &{}", var, aski_type_to_rust(t)));
-            }
-            "borrow" => {
-                let t = type_ref.as_deref().unwrap_or("()");
-                let var = to_snake_case(t);
-                parts.push(format!("{}: &{}", var, t));
-            }
-            _ => {}
-        }
-    }
-    parts.join(", ")
-}
-
 /// Generate param list for trait method signatures.
 fn gen_trait_method_params(params: &[(String, Option<String>, Option<String>)]) -> String {
     let mut parts = Vec::new();
@@ -392,29 +332,6 @@ fn gen_method_impl_params(params: &[(String, Option<String>, Option<String>)]) -
         }
     }
     parts.join(", ")
-}
-
-/// Build a map from @Name -> rust_variable_name for function params.
-fn build_param_bindings(params: &[(String, Option<String>, Option<String>)]) -> HashMap<String, String> {
-    let mut map = HashMap::new();
-    for (kind, name, type_ref) in params {
-        match kind.as_str() {
-            "owned" => {
-                let t = type_ref.as_deref().unwrap_or("Unknown");
-                map.insert(t.to_string(), to_snake_case(t));
-            }
-            "named" => {
-                let n = name.as_deref().unwrap_or("arg");
-                map.insert(n.to_string(), to_snake_case(n));
-            }
-            "borrow" => {
-                let t = type_ref.as_deref().unwrap_or("Unknown");
-                map.insert(t.to_string(), to_snake_case(t));
-            }
-            _ => {}
-        }
-    }
-    map
 }
 
 /// Build binding map for method params (includes Self -> self).
@@ -548,7 +465,7 @@ fn gen_statement_from_db(
     is_last: bool,
 ) -> Result<(), String> {
     match kind {
-        "binding_decl" => {
+        "sub_type_decl" => {
             // Format: "Name:Type" — just register the binding, don't emit code yet
             if let Some(val) = value {
                 if let Some(colon_idx) = val.find(':') {
@@ -560,7 +477,7 @@ fn gen_statement_from_db(
                 }
             }
         }
-        "binding_new" => {
+        "same_type_new" | "deferred_new" => {
             let name = value.unwrap_or("");
             let var_name = to_snake_case(name);
             let children = db::query_child_exprs(db, expr_id)?;
@@ -568,6 +485,56 @@ fn gen_statement_from_db(
                 let val = emit_expr_from_db(db, *child_id, ctx)?;
                 out.push_str(&format!("{indent}let {var_name} = {val};\n"));
                 ctx.bindings.insert(name.to_string(), var_name);
+            }
+        }
+        "sub_type_new" => {
+            // Format: "Name:Type"
+            if let Some(val) = value {
+                if let Some(colon_idx) = val.find(':') {
+                    let name = &val[..colon_idx];
+                    let type_name = &val[colon_idx + 1..];
+                    let var_name = to_snake_case(name);
+                    let rust_type = aski_type_to_rust(type_name);
+                    let children = db::query_child_exprs(db, expr_id)?;
+                    if let Some((child_id, _kind, _ord, _val)) = children.first() {
+                        let child_val = emit_expr_from_db(db, *child_id, ctx)?;
+                        out.push_str(&format!("{indent}let {var_name}: {rust_type} = {child_val};\n"));
+                        ctx.bindings.insert(name.to_string(), var_name);
+                    }
+                }
+            }
+        }
+        "mutable_new" => {
+            // Format: "Name:Type"
+            if let Some(val) = value {
+                if let Some(colon_idx) = val.find(':') {
+                    let name = &val[..colon_idx];
+                    let type_name = &val[colon_idx + 1..];
+                    let var_name = to_snake_case(name);
+                    let rust_type = aski_type_to_rust(type_name);
+                    let children = db::query_child_exprs(db, expr_id)?;
+                    if let Some((child_id, _kind, _ord, _val)) = children.first() {
+                        let child_val = emit_expr_from_db(db, *child_id, ctx)?;
+                        out.push_str(&format!("{indent}let mut {var_name}: {rust_type} = {child_val};\n"));
+                        ctx.bindings.insert(name.to_string(), var_name);
+                    }
+                }
+            }
+        }
+        "mutable_set" => {
+            let name = value.unwrap_or("");
+            let var_name = ctx.bindings.get(name).cloned().unwrap_or_else(|| to_snake_case(name));
+            let children = db::query_child_exprs(db, expr_id)?;
+            if let Some((child_id, _kind, _ord, _val)) = children.first() {
+                let val = emit_expr_from_db(db, *child_id, ctx)?;
+                out.push_str(&format!("{indent}{var_name} = {val};\n"));
+            }
+        }
+        "error_prop" => {
+            let children = db::query_child_exprs(db, expr_id)?;
+            if let Some((child_id, _kind, _ord, _val)) = children.first() {
+                let val = emit_expr_from_db(db, *child_id, ctx)?;
+                out.push_str(&format!("{indent}{val}?;\n"));
             }
         }
         "return" => {
@@ -603,9 +570,6 @@ fn gen_statement_from_db(
                     } else {
                         out.push_str(&format!("{indent}println!(\"{s}\");\n"));
                     }
-                } else if child_kind == "fn_call" {
-                    let val = emit_expr_from_db(db, *child_id, ctx)?;
-                    out.push_str(&format!("{indent}println!(\"{{}}\", {val});\n"));
                 } else {
                     let val = emit_expr_from_db(db, *child_id, ctx)?;
                     out.push_str(&format!("{indent}println!(\"{{}}\", {val});\n"));
@@ -714,6 +678,8 @@ fn emit_expr_from_db(
             let name = value.unwrap_or_default();
             Ok(ctx.qualify_variant(&name))
         }
+        // v0.8: no free function calls — method calls handle everything
+        // This arm is kept for backward compat with old DB data
         "fn_call" => {
             let name = value.unwrap_or_default();
             let snake = to_snake_case(&name);
@@ -724,6 +690,24 @@ fn emit_expr_from_db(
                 args.push(format!("&{arg}"));
             }
             Ok(format!("{snake}({})", args.join(", ")))
+        }
+        // v0.8 binding forms used as expressions
+        "same_type_new" | "deferred_new" | "sub_type_new" | "mutable_new" => {
+            let children = db::query_child_exprs(db, expr_id)?;
+            if let Some((child_id, _kind, _ord, _val)) = children.first() {
+                emit_expr_from_db(db, *child_id, ctx)
+            } else {
+                Ok("todo!()".to_string())
+            }
+        }
+        "error_prop" => {
+            let children = db::query_child_exprs(db, expr_id)?;
+            if let Some((child_id, _kind, _ord, _val)) = children.first() {
+                let val = emit_expr_from_db(db, *child_id, ctx)?;
+                Ok(format!("{val}?"))
+            } else {
+                Ok("todo!()".to_string())
+            }
         }
         "struct_construct" => {
             let name = value.unwrap_or_default();
@@ -1003,5 +987,45 @@ mod tests {
         assert_eq!(aski_type_to_rust("F64"), "f64");
         assert_eq!(aski_type_to_rust("Bool"), "bool");
         assert_eq!(aski_type_to_rust("String"), "String");
+    }
+
+    #[test]
+    fn codegen_inherent_method() {
+        let db = create_db().unwrap();
+        let src = "Addition { Left U32 Right U32 }\nAddition [ add(:@Self) U32 [ ^(@Self.Left + @Self.Right) ] ]";
+        let items = parse_source(src).unwrap();
+        insert_ast(&db, &items).unwrap();
+
+        let config = CodegenConfig { rkyv: false };
+        let code = generate_rust_from_db_with_config(&db, &config).unwrap();
+        assert!(code.contains("pub struct Addition"));
+        assert!(code.contains("impl Addition"));
+        assert!(code.contains("pub fn add(&self)"));
+    }
+
+    #[test]
+    fn codegen_same_type_binding() {
+        let db = create_db().unwrap();
+        let src = "Main [ @Radius.new(5.0) ]";
+        let items = parse_source(src).unwrap();
+        insert_ast(&db, &items).unwrap();
+
+        let config = CodegenConfig { rkyv: false };
+        let code = generate_rust_from_db_with_config(&db, &config).unwrap();
+        assert!(code.contains("fn main()"));
+        assert!(code.contains("let radius = 5"));
+    }
+
+    #[test]
+    fn codegen_subtype_binding() {
+        let db = create_db().unwrap();
+        let src = "Main [ @Area F64.new(42.0) ]";
+        let items = parse_source(src).unwrap();
+        insert_ast(&db, &items).unwrap();
+
+        let config = CodegenConfig { rkyv: false };
+        let code = generate_rust_from_db_with_config(&db, &config).unwrap();
+        assert!(code.contains("fn main()"));
+        assert!(code.contains("let area: f64 = 42"));
     }
 }

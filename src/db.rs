@@ -152,7 +152,6 @@ fn insert_item(
         Item::Trait(t) => insert_trait(db, ids, t, parent),
         Item::TraitImpl(ti) => insert_trait_impl(db, ids, ti, parent),
         Item::InherentImpl(ii) => insert_inherent_impl(db, ids, ii, parent),
-        Item::Function(f) => insert_function(db, ids, f, parent),
         Item::Const(c) => insert_const(db, ids, c, parent),
         Item::Main(m) => insert_main(db, ids, m, parent),
     }
@@ -374,27 +373,6 @@ fn insert_inherent_impl(
     Ok(id)
 }
 
-fn insert_function(
-    db: &DbInstance,
-    ids: &mut IdGen,
-    f: &FunctionDecl,
-    parent: Option<i64>,
-) -> Result<i64, String> {
-    let id = ids.next();
-    insert_node(db, id, "function", &f.name, parent, &f.span)?;
-
-    for (ordinal, param) in f.params.iter().enumerate() {
-        insert_param(db, id, ordinal, param)?;
-    }
-    if let Some(ref output) = f.output {
-        insert_return_type(db, id, output)?;
-    }
-
-    insert_body(db, ids, &f.body, id)?;
-
-    Ok(id)
-}
-
 fn insert_const(
     db: &DbInstance,
     ids: &mut IdGen,
@@ -459,6 +437,39 @@ fn insert_body(
                 insert_expr(db, ids, &stmt.node, owner_id, ordinal as i64)?;
             }
         }
+        Body::MatchBody(arms) => {
+            // Store matching method arms as match_arm rows
+            for (arm_ord, arm) in arms.iter().enumerate() {
+                let patterns: Vec<String> = arm.patterns.iter().map(pattern_to_string).collect();
+                let patterns_json = serde_json::to_string(&patterns).unwrap();
+
+                let body_expr_id = if arm.body.len() == 1 {
+                    let bid = insert_expr(db, ids, &arm.body[0].node, owner_id, arm_ord as i64)?;
+                    Some(bid)
+                } else if arm.body.is_empty() {
+                    None
+                } else {
+                    let wrapper_id = ids.next();
+                    put_expr(db, wrapper_id, owner_id, "inline_eval", arm_ord as i64, None)?;
+                    for (i, e) in arm.body.iter().enumerate() {
+                        insert_expr(db, ids, &e.node, wrapper_id, i as i64)?;
+                    }
+                    Some(wrapper_id)
+                };
+
+                let body_val = body_expr_id.map(|b| b.to_string()).unwrap_or_else(|| "null".to_string());
+                let kind_str = match arm.kind {
+                    ArmKind::Commit => "commit",
+                    ArmKind::Backtrack => "backtrack",
+                };
+                let script = format!(
+                    "?[match_id, ordinal, patterns, body_expr_id] <- [[{}, {}, {}, {}]]\n:put match_arm {{match_id, ordinal => patterns, body_expr_id}}",
+                    owner_id, arm_ord, patterns_json, body_val
+                );
+                run_mut(db, &script).map_err(|e| format!("insert match method arm: {e}"))?;
+                let _ = kind_str; // TODO: store arm_kind in DB schema
+            }
+        }
     }
     Ok(())
 }
@@ -513,14 +524,42 @@ fn insert_expr(
             put_expr(db, id, parent_id, "access", ordinal, Some(field))?;
             insert_expr(db, ids, &base.node, id, 0)?;
         }
-        Expr::BindingDecl(name, tr) => {
+        Expr::SameTypeNew(name, args) => {
+            put_expr(db, id, parent_id, "same_type_new", ordinal, Some(name))?;
+            for (i, arg) in args.iter().enumerate() {
+                insert_expr(db, ids, &arg.node, id, i as i64)?;
+            }
+        }
+        Expr::SubTypeNew(name, tr, args) => {
             let type_str = type_ref_to_string(tr);
             let val = format!("{}:{}", name, type_str);
-            put_expr(db, id, parent_id, "binding_decl", ordinal, Some(&val))?;
+            put_expr(db, id, parent_id, "sub_type_new", ordinal, Some(&val))?;
+            for (i, arg) in args.iter().enumerate() {
+                insert_expr(db, ids, &arg.node, id, i as i64)?;
+            }
         }
-        Expr::BindingNew(name, value) => {
-            put_expr(db, id, parent_id, "binding_new", ordinal, Some(name))?;
+        Expr::MutableNew(name, tr, args) => {
+            let type_str = type_ref_to_string(tr);
+            let val = format!("{}:{}", name, type_str);
+            put_expr(db, id, parent_id, "mutable_new", ordinal, Some(&val))?;
+            for (i, arg) in args.iter().enumerate() {
+                insert_expr(db, ids, &arg.node, id, i as i64)?;
+            }
+        }
+        Expr::MutableSet(name, value) => {
+            put_expr(db, id, parent_id, "mutable_set", ordinal, Some(name))?;
             insert_expr(db, ids, &value.node, id, 0)?;
+        }
+        Expr::SubTypeDecl(name, tr) => {
+            let type_str = type_ref_to_string(tr);
+            let val = format!("{}:{}", name, type_str);
+            put_expr(db, id, parent_id, "sub_type_decl", ordinal, Some(&val))?;
+        }
+        Expr::DeferredNew(name, args) => {
+            put_expr(db, id, parent_id, "deferred_new", ordinal, Some(name))?;
+            for (i, arg) in args.iter().enumerate() {
+                insert_expr(db, ids, &arg.node, id, i as i64)?;
+            }
         }
         Expr::MatchExpr(data) => {
             put_expr(db, id, parent_id, "match", ordinal, None)?;
@@ -564,11 +603,9 @@ fn insert_expr(
         Expr::BareName(name) => {
             put_expr(db, id, parent_id, "bare_name", ordinal, Some(name))?;
         }
-        Expr::FnCall(name, args) => {
-            put_expr(db, id, parent_id, "fn_call", ordinal, Some(name))?;
-            for (i, arg) in args.iter().enumerate() {
-                insert_expr(db, ids, &arg.node, id, i as i64)?;
-            }
+        Expr::ErrorProp(inner) => {
+            put_expr(db, id, parent_id, "error_prop", ordinal, None)?;
+            insert_expr(db, ids, &inner.node, id, 0)?;
         }
         Expr::StructConstruct(name, fields) => {
             put_expr(db, id, parent_id, "struct_construct", ordinal, Some(name))?;
@@ -640,6 +677,17 @@ fn pattern_to_string(pat: &Pattern) -> String {
         Pattern::Variant(name) => name.clone(),
         Pattern::BoolLit(b) => if *b { "True".to_string() } else { "False".to_string() },
         Pattern::Wildcard => "_".to_string(),
+        Pattern::Or(pats) => pats.iter().map(pattern_to_string).collect::<Vec<_>>().join("|"),
+        Pattern::Destructure { head, tail } => {
+            let h = head.iter().map(pattern_to_string).collect::<Vec<_>>().join(" ");
+            match tail {
+                Some(t) => format!("{} | @{}", h, t),
+                None => h,
+            }
+        }
+        Pattern::DataCarrying(name, inner) => format!("{}({})", name, pattern_to_string(inner)),
+        Pattern::StringLit(s) => format!("\"{}\"", s),
+        Pattern::InstanceBind(name) => format!("@{}", name),
     }
 }
 
@@ -886,21 +934,14 @@ mod tests {
     }
 
     #[test]
-    fn db_roundtrip_function() {
+    fn db_roundtrip_inherent_method() {
         let db = create_db().unwrap();
-        let items = parse_source("add(@Addition) U32 [ ^(@Addition.Left + @Addition.Right) ]").unwrap();
+        let items = parse_source("Addition [ add(:@Self) U32 [ ^(@Self.Left + @Self.Right) ] ]").unwrap();
         insert_ast(&db, &items).unwrap();
 
-        let nodes = query_nodes_by_kind(&db, "function").unwrap();
+        let nodes = query_nodes_by_kind(&db, "inherent_impl").unwrap();
         assert_eq!(nodes.len(), 1);
-        assert_eq!(nodes[0].1, "add");
-
-        let params = query_params(&db, nodes[0].0).unwrap();
-        assert_eq!(params.len(), 1);
-        assert_eq!(params[0].0, "owned");
-
-        let ret = query_return_type(&db, nodes[0].0).unwrap();
-        assert_eq!(ret.as_deref(), Some("U32"));
+        assert_eq!(nodes[0].1, "Addition");
     }
 
     #[test]
