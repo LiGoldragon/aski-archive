@@ -85,8 +85,8 @@
    :language 'aski
    :feature 'definition
    :override t
-   '(;; Domain — same face as its variants (constant-like, they ARE the identity)
-     (domain_decl name: (type_identifier) @font-lock-type-face)
+   '(;; Domain declaration — preprocessor face (it's defining a new type)
+     (domain_decl name: (type_identifier) @font-lock-preprocessor-face)
      ;; Struct — property-name face (it defines a structure)
      (struct_decl name: (type_identifier) @font-lock-variable-name-face)
      ;; Trait — function-name face (it defines behavior contracts)
@@ -99,6 +99,7 @@
 
    :language 'aski
    :feature 'constructor
+   :override t
    '(;; Variants are constants — they're fixed identity values
      (variant (type_identifier) @font-lock-constant-face)
      ;; Match patterns are also variants
@@ -124,9 +125,9 @@
 
    :language 'aski
    :feature 'property
-   '((access_expr "." (identifier) @font-lock-property-use-face)
-     (access_expr "." (type_identifier) @font-lock-property-use-face)
-     (struct_field name: (type_identifier) @font-lock-property-use-face)
+   '(;; Struct field declarations
+     (struct_field name: (type_identifier) @font-lock-property-name-face)
+     ;; Struct construction arguments
      (struct_construction_arg (type_identifier) @font-lock-property-use-face))
 
    :language 'aski
