@@ -273,7 +273,80 @@ ChartInput [
 
 
 ;; =============================================================
-;; 12. NO FREE FUNCTIONS — all behavior on types
+;; 12. SCOPING RULES AND INVALID PATTERNS
+;; =============================================================
+;;
+;; Types can be defined at two scopes:
+;;   MODULE SCOPE — top-level or inside a Module {} body
+;;   BODY SCOPE — inside a method body []
+;;
+;; Body-scoped types are local to that method. They CANNOT appear in:
+;;   - Return types
+;;   - Parameter types
+;;   - Any position visible outside the method
+;;
+;; This is enforced by CozoDB query: any type with a non-null parent
+;; node that appears in a returns relation is a compile error.
+
+;; VALID — body-scoped type used only internally
+Point [
+  distance(:@Self @Other Point) F64 [
+    ;; DistSquared is body-scoped — only used locally
+    DistSquared { Dx F64 Dy F64 }
+    @DistSquared.new(
+      Dx([(@Self.X - @Other.X) * (@Self.X - @Other.X)])
+      Dy([(@Self.Y - @Other.Y) * (@Self.Y - @Other.Y)])
+    )
+    ^[@DistSquared.Dx + @DistSquared.Dy].sqrt
+  ]
+]
+
+;; INVALID — body-scoped type in return position
+;; Point [
+;;   broken(:@Self) DistSquared [        ;; ERROR: DistSquared not visible here
+;;     DistSquared { Dx F64 Dy F64 }
+;;     @DistSquared.new(Dx(1.0) Dy(2.0))
+;;     ^@DistSquared
+;;   ]
+;; ]
+;; Compiler error: "type DistSquared is body-scoped and cannot be returned"
+
+;; INVALID — re-allocation of immutable binding
+;; Point [
+;;   broken(:@Self) F64 [
+;;     @Area F64.new(1.0)
+;;     @Area.new(2.0)                    ;; ERROR: @Area already allocated
+;;   ]
+;; ]
+;; Compiler error: "name Area is already allocated in this scope"
+;; Use ~@Area for mutable bindings: ~@Area U32.new(1), ~@Area.set(2)
+
+;; INVALID — name collision with existing type
+;; Point [
+;;   broken(:@Self) F64 [
+;;     @Point F64.new(1.0)               ;; ERROR: Point already exists as a type
+;;   ]
+;; ]
+;; Compiler error: "type Point already exists — cannot create sub-type with same name"
+;; Exception: same-type binding @Point.new(...) is valid when constructing a Point
+
+;; INVALID — free function at module scope
+;; add(@Addition) U32 [ ... ]            ;; ERROR: no free functions
+;; All behavior must be on a type: Addition [ add(:@Self) U32 [ ... ] ]
+
+;; INVALID — returning a type that doesn't exist
+;; Point [
+;;   broken(:@Self) Nonexistent [ ... ]  ;; ERROR: Nonexistent is not a known type
+;; ]
+
+;; INVALID — abbreviation names
+;; @R Radius.new(...)                    ;; ERROR: single-letter names prohibited
+;; @Dist F64.new(...)                    ;; ERROR: use @Distance
+;; Names ARE meaning — every binding name is a sub-type
+
+
+;; =============================================================
+;; 13. NO FREE FUNCTIONS — all behavior on types
 ;; =============================================================
 ;;
 ;; Every method belongs to a type via inherent impl or trait impl.
@@ -308,7 +381,7 @@ Element [
 
 
 ;; =============================================================
-;; 13. MATCHING METHODS — pattern dispatch
+;; 14. MATCHING METHODS — pattern dispatch
 ;; =============================================================
 ;;
 ;; Parameters declare what's being matched.
@@ -391,7 +464,7 @@ Planet [
 
 
 ;; =============================================================
-;; 14. COMMIT vs BACKTRACKING ARMS
+;; 15. COMMIT vs BACKTRACKING ARMS
 ;; =============================================================
 ;;
 ;; The arm delimiter signals the mode:
@@ -428,7 +501,7 @@ Tokens [
 
 
 ;; =============================================================
-;; 15. SEQUENCE DESTRUCTURING IN PATTERNS
+;; 16. SEQUENCE DESTRUCTURING IN PATTERNS
 ;; =============================================================
 ;;
 ;; | inside a pattern separates matched head elements from tail binding.
@@ -456,7 +529,7 @@ Vec{Sign} [
 
 
 ;; =============================================================
-;; 16. PER-ARM GUARDS
+;; 17. PER-ARM GUARDS
 ;; =============================================================
 ;;
 ;; {} after the result expression — Saturnian gate.
@@ -477,7 +550,7 @@ F64 [
 
 
 ;; =============================================================
-;; 17. RETURN — ^ mandatory in computed functions
+;; 18. RETURN — ^ mandatory in computed functions
 ;; =============================================================
 ;;
 ;; ^ is required in [] computed bodies. Not needed in (||) matching bodies.
@@ -493,7 +566,7 @@ F64 [
 
 
 ;; =============================================================
-;; 18. MATCH INSIDE COMPUTED BODIES
+;; 19. MATCH INSIDE COMPUTED BODIES
 ;; =============================================================
 ;;
 ;; (||) inside [] for match-within-computation.
@@ -535,7 +608,7 @@ NatalChart [
 
 
 ;; =============================================================
-;; 19. CLOSURES — lunar []
+;; 20. CLOSURES — lunar []
 ;; =============================================================
 ;;
 ;; [inputs | body] — inputs before |, body after.
@@ -565,7 +638,7 @@ Vec{@Display} [
 
 
 ;; =============================================================
-;; 20. LOOPS
+;; 21. LOOPS
 ;; =============================================================
 
 ;; For-each — collection [Item | body]
@@ -605,7 +678,7 @@ Vec{Sign} [
 
 
 ;; =============================================================
-;; 21. TRAIT DECLARATION — solar envelope, lunar content
+;; 22. TRAIT DECLARATION — solar envelope, lunar content
 ;; =============================================================
 ;;
 ;; TraitName ([method signatures])
@@ -629,7 +702,7 @@ Displayable ([
 
 
 ;; =============================================================
-;; 22. SUPERTRAITS
+;; 23. SUPERTRAITS
 ;; =============================================================
 ;;
 ;; Supertrait list goes in the solar envelope before lunar methods.
@@ -645,7 +718,7 @@ Renderable (Display Debug Printable [])
 
 
 ;; =============================================================
-;; 23. TRAIT COMBINATION (& operator)
+;; 24. TRAIT COMBINATION (& operator)
 ;; =============================================================
 ;;
 ;; & auto-creates a compound type.
@@ -662,7 +735,7 @@ Renderable (Display Debug Printable [])
 
 
 ;; =============================================================
-;; 24. TRAIT IMPL — trait gathers its reflections
+;; 25. TRAIT IMPL — trait gathers its reflections
 ;; =============================================================
 ;;
 ;; TraitName [Type [methods]]
@@ -681,7 +754,7 @@ Displayable [Sign [name(:@Self) String [ ^@Self.to_string ]]]
 
 
 ;; =============================================================
-;; 25. BLANKET IMPLS
+;; 26. BLANKET IMPLS
 ;; =============================================================
 ;;
 ;; Trait impl where the type is a generic parameter.
@@ -697,7 +770,7 @@ Describable [{@Display&Classifiable} [describe(:@Self) String [
 
 
 ;; =============================================================
-;; 26. INHERENT IMPL
+;; 27. INHERENT IMPL
 ;; =============================================================
 ;;
 ;; Type [methods]
@@ -720,7 +793,7 @@ Point [
 
 
 ;; =============================================================
-;; 27. GENERICS — {} with trait name as type param
+;; 28. GENERICS — {} with trait name as type param
 ;; =============================================================
 ;;
 ;; No anonymous T. The trait name IS the type parameter.
@@ -758,7 +831,7 @@ Vec{Sign} [
 
 
 ;; =============================================================
-;; 28. LIFETIMES — type-based, not anonymous
+;; 29. LIFETIMES — type-based, not anonymous
 ;; =============================================================
 ;;
 ;; Borrows carry their origin through the type system.
@@ -790,7 +863,7 @@ Pair{String} [
 
 
 ;; =============================================================
-;; 29. OWNERSHIP — move by default
+;; 30. OWNERSHIP — move by default
 ;; =============================================================
 ;;
 ;; Actor model: send = transfer ownership.
@@ -813,7 +886,7 @@ String [
 
 
 ;; =============================================================
-;; 30. ERROR PROPAGATION
+;; 31. ERROR PROPAGATION
 ;; =============================================================
 ;;
 ;; ? postfix propagates errors. Result{T E} is the error type.
@@ -841,7 +914,7 @@ WorldSource [
 
 
 ;; =============================================================
-;; 31. NEGATION
+;; 32. NEGATION
 ;; =============================================================
 ;;
 ;; ! is const prefix — not boolean negation.
@@ -861,7 +934,7 @@ F64 [
 
 
 ;; =============================================================
-;; 32. STRINGS
+;; 33. STRINGS
 ;; =============================================================
 
 ;; Literal
@@ -883,7 +956,7 @@ Sign [
 
 
 ;; =============================================================
-;; 33. CONTRACTS — function-level pre/post conditions
+;; 34. CONTRACTS — function-level pre/post conditions
 ;; =============================================================
 ;;
 ;; # prefix = structural law on the function.
@@ -921,7 +994,7 @@ Clamp [
 
 
 ;; =============================================================
-;; 34. RANGE EXPRESSIONS
+;; 35. RANGE EXPRESSIONS
 ;; =============================================================
 
 ;; Exclusive: 0..12   (0 through 11)
@@ -932,7 +1005,7 @@ Clamp [
 
 
 ;; =============================================================
-;; 35. YIELD / GENERATORS
+;; 36. YIELD / GENERATORS
 ;; =============================================================
 ;;
 ;; > yields and continues. ^ returns and terminates.
@@ -957,7 +1030,7 @@ U64 [
 
 
 ;; =============================================================
-;; 36. ASSOCIATED TYPES IN TRAITS
+;; 37. ASSOCIATED TYPES IN TRAITS
 ;; =============================================================
 ;;
 ;; Bare PascalCase name in the trait body = associated type.
@@ -971,7 +1044,7 @@ Iterable [SignIterator [Item Sign
 
 
 ;; =============================================================
-;; 37. ASSOCIATED CONSTANTS IN TRAITS
+;; 38. ASSOCIATED CONSTANTS IN TRAITS
 ;; =============================================================
 
 Bounded ([!Max U32
@@ -984,7 +1057,7 @@ Bounded [Degree [!Max U32 {360}
 
 
 ;; =============================================================
-;; 38. TYPE ALIASES
+;; 39. TYPE ALIASES
 ;; =============================================================
 ;;
 ;; PascalCase name followed by another type (no delimiters) = alias.
@@ -996,7 +1069,7 @@ ElementMap Map{Element Vec{Sign}}
 
 
 ;; =============================================================
-;; 39. REFINEMENT TYPES
+;; 40. REFINEMENT TYPES
 ;; =============================================================
 ;;
 ;; Type alias + contract. Checked at construction time.
@@ -1008,7 +1081,7 @@ SignIndex U32 #(@Self 0..12)
 
 
 ;; =============================================================
-;; 40. MODULE SYSTEM / VISIBILITY
+;; 41. MODULE SYSTEM / VISIBILITY
 ;; =============================================================
 ;;
 ;; Module (exposed items) { private contents }
@@ -1048,7 +1121,7 @@ Pub(parseChart)
 
 
 ;; =============================================================
-;; 41. COLLECTION OPERATIONS
+;; 42. COLLECTION OPERATIONS
 ;; =============================================================
 
 ;; -- Vec --
@@ -1087,7 +1160,7 @@ Pub(parseChart)
 
 
 ;; =============================================================
-;; 42. DELIMITER PROTOCOL — extensible delimiter behavior
+;; 43. DELIMITER PROTOCOL — extensible delimiter behavior
 ;; =============================================================
 ;;
 ;; Every type can define what each delimiter does when applied to it.
@@ -1113,7 +1186,7 @@ Pub(parseChart)
 
 
 ;; =============================================================
-;; 43. ENTRY POINT — Main
+;; 44. ENTRY POINT — Main
 ;; =============================================================
 
 ;; Main with lunar body — executes when program runs
@@ -1123,7 +1196,7 @@ Main [
 
 
 ;; =============================================================
-;; 44. ASYNC BY DEFAULT
+;; 45. ASYNC BY DEFAULT
 ;; =============================================================
 ;;
 ;; Every function is async. No sync/async distinction in the surface
@@ -1133,7 +1206,7 @@ Main [
 
 
 ;; =============================================================
-;; 45. OPERATOR PRECEDENCE (highest to lowest)
+;; 46. OPERATOR PRECEDENCE (highest to lowest)
 ;; =============================================================
 ;;
 ;;  1. .                  access
@@ -1149,7 +1222,7 @@ Main [
 
 
 ;; =============================================================
-;; 46. ELIMINATED — no keywords for any of these
+;; 47. ELIMINATED — no keywords for any of these
 ;; =============================================================
 ;;
 ;; fn          -> Type [name(params) Type [body]] or Type [name(params) Type (| arms |)]
