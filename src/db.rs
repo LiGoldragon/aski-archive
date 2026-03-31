@@ -904,6 +904,36 @@ pub fn query_nodes_by_kind(db: &DbInstance, kind: &str) -> Result<Vec<(i64, Stri
     Ok(nodes)
 }
 
+/// Validate that no method return type references a body-scoped type.
+/// A body-scoped type has a non-null parent in the node relation.
+/// Returns a list of (method_name, type_name) violations.
+pub fn validate_return_type_scope(db: &DbInstance) -> Result<Vec<(String, String)>, String> {
+    // Find all return types that reference a type name which exists as a
+    // node with a non-null parent (meaning it's defined inside a body,
+    // not at module scope).
+    // CozoDB: null parent means module-scope. Non-null parent means body-scoped.
+    // We find types with a parent that matches any existing node id.
+    let script = r#"
+        body_scoped[type_name] :=
+            *node{kind, name: type_name, parent},
+            not is_null(parent),
+            kind in ['struct', 'domain']
+        ?[method_name, type_name] :=
+            *returns{node_id, type_ref: type_name},
+            *node{id: node_id, name: method_name},
+            body_scoped[type_name]
+    "#;
+    let result = run_query(db, script).map_err(|e| format!("validate return scope: {e}"))?;
+
+    let mut violations = Vec::new();
+    for row in result.rows {
+        let method_name = row[0].get_str().unwrap_or("").to_string();
+        let type_name = row[1].get_str().unwrap_or("").to_string();
+        violations.push((method_name, type_name));
+    }
+    Ok(violations)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -962,5 +992,38 @@ mod tests {
 
         let consts = query_nodes_by_kind(&db, "const").unwrap();
         assert_eq!(consts.len(), 1);
+    }
+
+    #[test]
+    fn validate_module_scope_return_type_passes() {
+        // Point is module-scoped, returning it is fine
+        let db = create_db().unwrap();
+        let src = "Point { X F64 Y F64 }\nPoint [ translate(:@Self) Point [ ^@Self ] ]";
+        let items = parse_source(src).unwrap();
+        insert_ast(&db, &items).unwrap();
+
+        let violations = validate_return_type_scope(&db).unwrap();
+        assert!(violations.is_empty(), "expected no violations, got {:?}", violations);
+    }
+
+    #[test]
+    fn validate_body_scoped_return_type_rejected() {
+        // Simulate a body-scoped type by manually inserting a node with a parent
+        let db = create_db().unwrap();
+
+        // Create a method node
+        run_mut(&db, "?[id, kind, name, parent, span_start, span_end] <- [[1, 'inherent_impl', 'MyType', null, 0, 10]]\n:put node {id => kind, name, parent, span_start, span_end}").unwrap();
+        run_mut(&db, "?[id, kind, name, parent, span_start, span_end] <- [[2, 'method', 'doWork', 1, 0, 10]]\n:put node {id => kind, name, parent, span_start, span_end}").unwrap();
+
+        // Method returns 'Inner' type
+        run_mut(&db, "?[node_id, type_ref] <- [[2, 'Inner']]\n:put returns {node_id => type_ref}").unwrap();
+
+        // 'Inner' is body-scoped (parent = method node 2)
+        run_mut(&db, "?[id, kind, name, parent, span_start, span_end] <- [[3, 'struct', 'Inner', 2, 0, 10]]\n:put node {id => kind, name, parent, span_start, span_end}").unwrap();
+
+        let violations = validate_return_type_scope(&db).unwrap();
+        assert_eq!(violations.len(), 1);
+        assert_eq!(violations[0].0, "doWork");
+        assert_eq!(violations[0].1, "Inner");
     }
 }
