@@ -904,6 +904,50 @@ pub fn query_nodes_by_kind(db: &DbInstance, kind: &str) -> Result<Vec<(i64, Stri
     Ok(nodes)
 }
 
+/// Query fields that need auto-boxing — where a type contains itself (directly or transitively).
+/// Returns (containing_type, field_name, recursive_type) triples.
+pub fn query_recursive_fields(db: &DbInstance) -> Result<Vec<(String, String, String)>, String> {
+    // Datalog: find all types that transitively contain themselves via fields or variants.
+    // A field references a type by name. If that type is the same as (or transitively contains)
+    // the parent type, the field needs Box in codegen.
+    let script = r#"
+        contains[parent_type, field_type] :=
+            *node{id: parent_id, kind: 'struct', name: parent_type},
+            *field{struct_id: parent_id, type_ref: field_type}
+
+        contains[parent_type, field_type] :=
+            *node{id: parent_id, kind: 'domain', name: parent_type},
+            *variant{domain_id: parent_id, wraps: field_type},
+            not is_null(field_type)
+
+        transitive[ancestor, descendant] := contains[ancestor, descendant]
+        transitive[ancestor, descendant] := contains[ancestor, mid], transitive[mid, descendant]
+
+        recursive_field[owner, field_name, field_type] :=
+            *node{id: owner_id, kind: 'struct', name: owner},
+            *field{struct_id: owner_id, name: field_name, type_ref: field_type},
+            transitive[owner, field_type],
+            field_type == owner
+
+        recursive_field[owner, field_name, field_type] :=
+            *node{id: owner_id, kind: 'struct', name: owner},
+            *field{struct_id: owner_id, name: field_name, type_ref: field_type},
+            transitive[field_type, owner]
+
+        ?[owner, field_name, field_type] := recursive_field[owner, field_name, field_type]
+    "#;
+    let result = run_query(db, script).map_err(|e| format!("query recursive fields: {e}"))?;
+
+    let mut fields = Vec::new();
+    for row in result.rows {
+        let owner = row[0].get_str().unwrap_or("").to_string();
+        let field_name = row[1].get_str().unwrap_or("").to_string();
+        let field_type = row[2].get_str().unwrap_or("").to_string();
+        fields.push((owner, field_name, field_type));
+    }
+    Ok(fields)
+}
+
 /// Validate that no method return type references a body-scoped type.
 /// A body-scoped type has a non-null parent in the node relation.
 /// Returns a list of (method_name, type_name) violations.

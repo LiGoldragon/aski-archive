@@ -47,16 +47,20 @@ pub fn generate_rust_from_db(db: &DbInstance) -> Result<String, String> {
 
 pub fn generate_rust_from_db_with_config(db: &DbInstance, config: &CodegenConfig) -> Result<String, String> {
     let variant_map = build_variant_map_from_db(db)?;
-    // Build struct field map for codegen
     let struct_fields = build_struct_field_map(db)?;
+    // Auto-boxing: find fields that need Box due to recursive types
+    let recursive_fields = db::query_recursive_fields(db).unwrap_or_default();
+    let needs_box: std::collections::HashSet<(String, String)> = recursive_fields.iter()
+        .map(|(owner, field, _)| (owner.clone(), field.clone()))
+        .collect();
     let mut out = String::new();
 
     let nodes = db::query_all_top_level_nodes(db)?;
 
     for (node_id, kind, name) in &nodes {
         match kind.as_str() {
-            "domain" => gen_domain_from_db(&mut out, db, name, config)?,
-            "struct" => gen_struct_from_db(&mut out, db, name, config)?,
+            "domain" => gen_domain_from_db(&mut out, db, name, config, &needs_box)?,
+            "struct" => gen_struct_from_db(&mut out, db, name, config, &needs_box)?,
             "const" => gen_const_from_db(&mut out, db, *node_id)?,
             "trait" => gen_trait_from_db(&mut out, db, *node_id, name)?,
             "impl" => gen_trait_impl_from_db(&mut out, db, *node_id, name, &variant_map, &struct_fields)?,
@@ -98,13 +102,25 @@ fn build_struct_field_map(db: &DbInstance) -> Result<HashMap<String, Vec<(String
     Ok(map)
 }
 
-fn gen_domain_from_db(out: &mut String, db: &DbInstance, name: &str, config: &CodegenConfig) -> Result<(), String> {
+fn gen_domain_from_db(
+    out: &mut String,
+    db: &DbInstance,
+    name: &str,
+    config: &CodegenConfig,
+    needs_box: &std::collections::HashSet<(String, String)>,
+) -> Result<(), String> {
     let variants = db::query_domain_variants(db, name)?;
     out.push_str(config.enum_derives());
     out.push_str(&format!("pub enum {name} {{\n"));
     for (_ord, vname, wraps) in &variants {
         if let Some(w) = wraps {
-            out.push_str(&format!("    {vname}({}),\n", aski_type_to_rust(w)));
+            let rust_type = aski_type_to_rust(w);
+            // Auto-box if this variant's wrapped type is recursive
+            if needs_box.contains(&(name.to_string(), vname.clone())) || w == name {
+                out.push_str(&format!("    {vname}(Box<{rust_type}>),\n"));
+            } else {
+                out.push_str(&format!("    {vname}({rust_type}),\n"));
+            }
         } else {
             out.push_str(&format!("    {vname},\n"));
         }
@@ -113,14 +129,25 @@ fn gen_domain_from_db(out: &mut String, db: &DbInstance, name: &str, config: &Co
     Ok(())
 }
 
-fn gen_struct_from_db(out: &mut String, db: &DbInstance, name: &str, config: &CodegenConfig) -> Result<(), String> {
+fn gen_struct_from_db(
+    out: &mut String,
+    db: &DbInstance,
+    name: &str,
+    config: &CodegenConfig,
+    needs_box: &std::collections::HashSet<(String, String)>,
+) -> Result<(), String> {
     let fields = db::query_struct_fields(db, name)?;
     out.push_str(config.struct_derives());
     out.push_str(&format!("pub struct {name} {{\n"));
     for (_ord, fname, ftype) in &fields {
         let rust_type = aski_type_to_rust(ftype);
         let field_name = to_snake_case(fname);
-        out.push_str(&format!("    pub {field_name}: {rust_type},\n"));
+        // Auto-box if this field creates a recursive type
+        if needs_box.contains(&(name.to_string(), fname.clone())) {
+            out.push_str(&format!("    pub {field_name}: Box<{rust_type}>,\n"));
+        } else {
+            out.push_str(&format!("    pub {field_name}: {rust_type},\n"));
+        }
     }
     out.push_str("}\n\n");
     Ok(())
@@ -1027,5 +1054,20 @@ mod tests {
         let code = generate_rust_from_db_with_config(&db, &config).unwrap();
         assert!(code.contains("fn main()"));
         assert!(code.contains("let area: f64 = 42"));
+    }
+
+    #[test]
+    fn codegen_auto_box_recursive_struct() {
+        let db = create_db().unwrap();
+        // LinkedList contains itself — Left field is LinkedList
+        let src = "LinkedList { Value U32 Next LinkedList }";
+        let items = parse_source(src).unwrap();
+        insert_ast(&db, &items).unwrap();
+
+        let config = CodegenConfig { rkyv: false };
+        let code = generate_rust_from_db_with_config(&db, &config).unwrap();
+        eprintln!("=== Generated ===\n{code}");
+        assert!(code.contains("Box<LinkedList>"), "recursive field should be auto-boxed: {code}");
+        assert!(code.contains("value: u32"), "non-recursive field should not be boxed: {code}");
     }
 }
