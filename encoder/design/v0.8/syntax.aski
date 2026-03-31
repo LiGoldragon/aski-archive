@@ -130,22 +130,22 @@ Modality (Cardinal Fixed Mutable)
 Sign (Aries Taurus Gemini Cancer Leo Virgo
       Libra Scorpio Sagittarius Capricorn Aquarius Pisces)
 
-;; Data-carrying variants
+;; Data-carrying variants — space before delimiter = declaration
 Shape (
-  Circle(F64)
+  Circle (F64)
   Rectangle { Width F64 Height F64 }
   Triangle { Base F64 Height F64 }
 )
 
 ;; Generic data-carrying (how Option/Result are defined)
-;; Option{T} (Some(T) None)
-;; Result{T E} (Ok(T) Err(E))
+;; Option{T} (Some (T) None)
+;; Result{T E} (Ok (T) Err (E))
 
-;; Deeply nested variants
+;; Recursive types — compiler auto-boxes where needed (no Box in source)
 Expr (
-  Literal(F64)
-  BinOp { Left Box{Expr} Op Operator Right Box{Expr} }
-  Unary { Op Operator Inner Box{Expr} }
+  Literal (F64)
+  BinOp { Left Expr Op Operator Right Expr }
+  Unary { Op Operator Inner Expr }
 )
 
 ;; =============================================================

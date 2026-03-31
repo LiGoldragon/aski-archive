@@ -260,9 +260,9 @@ module.exports = grammar({
     variant: $ => seq(
       $.type_identifier,
       optional(choice(
-        // Newtype variant: Variant(Type)
-        seq(token.immediate('('), $._type, ')'),
-        // Struct variant: Variant { Field Type ... }
+        // Newtype variant: Variant (Type) — space before ( = declaration
+        seq('(', $._type, ')'),
+        // Struct variant: Variant { Field Type ... } — space before { = declaration
         seq('{', repeat1($.struct_field), '}'),
       )),
     ),
