@@ -110,12 +110,28 @@ fn gen_domain_from_db(
     needs_box: &std::collections::HashSet<(String, String)>,
 ) -> Result<(), String> {
     let variants = db::query_domain_variants(db, name)?;
+
+    // Check which variants have inline sub-domains (stored as child domain nodes)
+    let all_domains = db::query_nodes_by_kind(db, "domain").unwrap_or_default();
+    let sub_domain_names: std::collections::HashSet<String> = all_domains.iter()
+        .map(|(_, n)| n.clone())
+        .collect();
+
+    // Generate child sub-domains first (inline domain variants)
+    for (_ord, vname, _wraps) in &variants {
+        if sub_domain_names.contains(vname) && vname != name {
+            gen_domain_from_db(out, db, vname, config, needs_box)?;
+        }
+    }
+
     out.push_str(config.enum_derives());
     out.push_str(&format!("pub enum {name} {{\n"));
     for (_ord, vname, wraps) in &variants {
-        if let Some(w) = wraps {
+        if sub_domain_names.contains(vname) && vname != name {
+            // Inline domain variant — wraps the generated sub-enum
+            out.push_str(&format!("    {vname}({vname}),\n"));
+        } else if let Some(w) = wraps {
             let rust_type = aski_type_to_rust(w);
-            // Auto-box if this variant's wrapped type is recursive
             if needs_box.contains(&(name.to_string(), vname.clone())) || w == name {
                 out.push_str(&format!("    {vname}(Box<{rust_type}>),\n"));
             } else {
@@ -1069,5 +1085,25 @@ mod tests {
         eprintln!("=== Generated ===\n{code}");
         assert!(code.contains("Box<LinkedList>"), "recursive field should be auto-boxed: {code}");
         assert!(code.contains("value: u32"), "non-recursive field should not be boxed: {code}");
+    }
+
+    #[test]
+    fn codegen_inline_domain_variant() {
+        let db = create_db().unwrap();
+        let src = "Domain (One (A B C) Two)";
+        let items = parse_source(src).unwrap();
+        insert_ast(&db, &items).unwrap();
+
+        let config = CodegenConfig { rkyv: false };
+        let code = generate_rust_from_db_with_config(&db, &config).unwrap();
+        eprintln!("=== Generated ===\n{code}");
+        // Sub-domain One should be its own enum
+        assert!(code.contains("pub enum One"), "inline domain should generate sub-enum: {code}");
+        assert!(code.contains("A,"), "sub-enum should have variant A: {code}");
+        assert!(code.contains("B,"), "sub-enum should have variant B: {code}");
+        assert!(code.contains("C,"), "sub-enum should have variant C: {code}");
+        // Parent domain should wrap it
+        assert!(code.contains("One(One)"), "parent variant should wrap sub-enum: {code}");
+        assert!(code.contains("Two,"), "unit variant should remain: {code}");
     }
 }

@@ -199,6 +199,38 @@ fn insert_domain(
             id, ordinal, variant.name.replace('\'', "\\'"), wraps_val
         );
         run_mut(db, &script).map_err(|e| format!("insert variant: {e}"))?;
+
+        // Struct variant fields
+        if let Some(ref fields) = variant.fields {
+            let variant_id = ids.next();
+            insert_node(db, variant_id, "struct", &variant.name, Some(id), &variant.span)?;
+            for (ford, field) in fields.iter().enumerate() {
+                let tr = type_ref_to_string(&field.type_ref);
+                let script = format!(
+                    "?[struct_id, ordinal, name, type_ref] <- [[{}, {}, '{}', '{}']]\n:put field {{struct_id, ordinal => name, type_ref}}",
+                    variant_id, ford, field.name.replace('\'', "\\'"), tr.replace('\'', "\\'")
+                );
+                run_mut(db, &script).map_err(|e| format!("insert variant field: {e}"))?;
+            }
+        }
+
+        // Inline domain variant — sub-variants form a nested domain
+        if let Some(ref sub_vars) = variant.sub_variants {
+            let sub_domain_id = ids.next();
+            insert_node(db, sub_domain_id, "domain", &variant.name, Some(id), &variant.span)?;
+            for (sord, sub_var) in sub_vars.iter().enumerate() {
+                let sw = sub_var.wraps.as_ref().map(type_ref_to_string);
+                let sw_val = sw
+                    .as_ref()
+                    .map(|w| format!("'{}'", w.replace('\'', "\\'")))
+                    .unwrap_or_else(|| "null".to_string());
+                let script = format!(
+                    "?[domain_id, ordinal, name, wraps] <- [[{}, {}, '{}', {}]]\n:put variant {{domain_id, ordinal => name, wraps}}",
+                    sub_domain_id, sord, sub_var.name.replace('\'', "\\'"), sw_val
+                );
+                run_mut(db, &script).map_err(|e| format!("insert sub-variant: {e}"))?;
+            }
+        }
     }
 
     Ok(id)

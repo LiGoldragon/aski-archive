@@ -44,15 +44,18 @@ pub struct DomainDecl {
 /// A variant in a domain.
 /// Three forms:
 ///   `Variant`              — unit (no data)
-///   `Variant(Type)`        — newtype wrap (solar)
+///   `Variant (Type)`       — newtype wrap (solar)
 ///   `Variant { fields }`   — struct variant (saturnian)
+///   `Variant (A B C)`      — inline domain (variant carries an enum)
 #[derive(Debug, Clone, PartialEq)]
 pub struct Variant {
     pub name: String,
-    /// Optional wrapped type: `Some(T)` wraps T.
+    /// Optional wrapped type: `Some (T)` wraps T.
     pub wraps: Option<TypeRef>,
     /// Optional struct fields: `Variant { Field Type ... }`
     pub fields: Option<Vec<Field>>,
+    /// Optional inline domain: `Variant (A B C)` — variant carries an enum
+    pub sub_variants: Option<Vec<Variant>>,
     pub span: Span,
 }
 

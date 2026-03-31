@@ -637,25 +637,105 @@ fn method_def() -> impl Parser<Token, MethodDef, Error = Simple<Token>> + Clone 
 // === Top-level item parsers ===
 
 /// Domain declaration: `Name (Variant1 Variant2 ...)`
-fn domain_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
-    pascal()
+/// Parse a single variant inside a domain declaration.
+/// Four forms:
+///   `Name`              — unit
+///   `Name (Type)`       — newtype wrap (single type in parens)
+///   `Name (A B C)`      — inline domain (multiple PascalCase names in parens)
+///   `Name { F T ... }`  — struct variant
+fn variant_parser() -> impl Parser<Token, Variant, Error = Simple<Token>> + Clone {
+    let field = pascal()
+        .then(type_ref())
+        .map_with_span(|(name, tr), span| Field {
+            name,
+            type_ref: tr,
+            span,
+        });
+
+    // Struct variant: Name { fields }
+    let struct_variant = pascal()
+        .then(
+            skip_newlines()
+                .ignore_then(field)
+                .separated_by(skip_newlines())
+                .at_least(1)
+                .then_ignore(skip_newlines())
+                .delimited_by(tok(Token::LBrace), tok(Token::RBrace)),
+        )
+        .map_with_span(|(name, fields), span| Variant {
+            name,
+            wraps: None,
+            fields: Some(fields),
+            sub_variants: None,
+            span,
+        });
+
+    // Inline domain variant: Name (A B C) — multiple PascalCase names
+    let inline_domain = pascal()
         .then(
             skip_newlines()
                 .ignore_then(
                     pascal()
-                        .then(
-                            type_ref()
-                                .delimited_by(tok(Token::LParen), tok(Token::RParen))
-                                .or_not(),
-                        )
-                        .map_with_span(|(name, wraps), span| Variant {
+                        .map_with_span(|name, span| Variant {
                             name,
-                            wraps,
+                            wraps: None,
                             fields: None,
+                            sub_variants: None,
                             span,
-                        }),
+                        })
                 )
                 .separated_by(skip_newlines())
+                .at_least(2)  // 2+ names = inline domain (1 name = newtype wrap)
+                .delimited_by(tok(Token::LParen), tok(Token::RParen)),
+        )
+        .map_with_span(|(name, sub_vars), span| Variant {
+            name,
+            wraps: None,
+            fields: None,
+            sub_variants: Some(sub_vars),
+            span,
+        });
+
+    // Newtype wrap: Name (Type) — single type in parens
+    let newtype_wrap = pascal()
+        .then(
+            type_ref()
+                .delimited_by(tok(Token::LParen), tok(Token::RParen)),
+        )
+        .map_with_span(|(name, tr), span| Variant {
+            name,
+            wraps: Some(tr),
+            fields: None,
+            sub_variants: None,
+            span,
+        });
+
+    // Unit variant: just Name
+    let unit_variant = pascal()
+        .map_with_span(|name, span| Variant {
+            name,
+            wraps: None,
+            fields: None,
+            sub_variants: None,
+            span,
+        });
+
+    choice((
+        struct_variant,
+        inline_domain,
+        newtype_wrap,
+        unit_variant,
+    ))
+}
+
+/// Domain declaration: `Name (Variant1 Variant2 ...)`
+fn domain_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
+    pascal()
+        .then(
+            skip_newlines()
+                .ignore_then(variant_parser())
+                .separated_by(skip_newlines())
+                .at_least(1)
                 .allow_trailing()
                 .delimited_by(tok(Token::LParen), tok(Token::RParen)),
         )
@@ -1070,6 +1150,51 @@ mod tests {
                 }
             }
             other => panic!("expected InherentImpl, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parse_inline_domain_variant() {
+        let src = "Domain (One (A B C) Two)";
+        let items = parse_source(src).unwrap();
+        assert_eq!(items.len(), 1);
+        match &items[0].node {
+            Item::Domain(d) => {
+                assert_eq!(d.name, "Domain");
+                assert_eq!(d.variants.len(), 2);
+                assert_eq!(d.variants[0].name, "One");
+                assert!(d.variants[0].sub_variants.is_some());
+                let subs = d.variants[0].sub_variants.as_ref().unwrap();
+                assert_eq!(subs.len(), 3);
+                assert_eq!(subs[0].name, "A");
+                assert_eq!(subs[1].name, "B");
+                assert_eq!(subs[2].name, "C");
+                assert_eq!(d.variants[1].name, "Two");
+                assert!(d.variants[1].sub_variants.is_none());
+            }
+            other => panic!("expected Domain, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parse_struct_variant() {
+        let src = "Shape (Circle (F64) Rectangle { Width F64 Height F64 })";
+        let items = parse_source(src).unwrap();
+        assert_eq!(items.len(), 1);
+        match &items[0].node {
+            Item::Domain(d) => {
+                assert_eq!(d.name, "Shape");
+                assert_eq!(d.variants.len(), 2);
+                assert_eq!(d.variants[0].name, "Circle");
+                assert!(d.variants[0].wraps.is_some());
+                assert_eq!(d.variants[1].name, "Rectangle");
+                assert!(d.variants[1].fields.is_some());
+                let fields = d.variants[1].fields.as_ref().unwrap();
+                assert_eq!(fields.len(), 2);
+                assert_eq!(fields[0].name, "Width");
+                assert_eq!(fields[1].name, "Height");
+            }
+            other => panic!("expected Domain, got {:?}", other),
         }
     }
 
