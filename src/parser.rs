@@ -388,6 +388,16 @@ fn statement() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + Clo
 
     // v0.8 binding forms:
 
+    // Struct field pair inside .new(): `FieldName(value)`
+    let new_field_pair = pascal()
+        .then(
+            expr.clone()
+                .delimited_by(tok(Token::LParen), tok(Token::RParen)),
+        )
+        .map_with_span(|(fname, val), span| {
+            Spanned::new(Expr::StructConstruct(fname, vec![("_value".to_string(), val)]), span)
+        });
+
     // Sub-type binding: `@Name Type.new(args)` — creates wrapper
     let subtype_new = tok(Token::At)
         .ignore_then(pascal())
@@ -395,7 +405,7 @@ fn statement() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + Clo
         .then_ignore(tok(Token::Dot))
         .then_ignore(filter(|t: &Token| *t == Token::CamelIdent("new".into())))
         .then(
-            expr.clone()
+            choice((new_field_pair.clone(), expr.clone()))
                 .separated_by(skip_newlines())
                 .allow_trailing()
                 .delimited_by(tok(Token::LParen), tok(Token::RParen)),
@@ -405,12 +415,13 @@ fn statement() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + Clo
         });
 
     // Same-type binding: `@Name.new(args)` — name matches existing type
+    // Inside .new(), args are either field pairs FieldName(val) or plain expressions
     let same_type_new = tok(Token::At)
         .ignore_then(pascal())
         .then_ignore(tok(Token::Dot))
         .then_ignore(filter(|t: &Token| *t == Token::CamelIdent("new".into())))
         .then(
-            expr.clone()
+            choice((new_field_pair, expr.clone()))
                 .separated_by(skip_newlines())
                 .allow_trailing()
                 .delimited_by(tok(Token::LParen), tok(Token::RParen)),

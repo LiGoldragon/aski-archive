@@ -142,6 +142,14 @@ fn gen_domain_from_db(
         }
     }
     out.push_str("}\n\n");
+
+    // Auto-generate Display impl for domains
+    out.push_str(&format!("impl std::fmt::Display for {name} {{\n"));
+    out.push_str(&format!("    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n"));
+    out.push_str(&format!("        write!(f, \"{{:?}}\", self)\n"));
+    out.push_str(&format!("    }}\n"));
+    out.push_str(&format!("}}\n\n"));
+
     Ok(())
 }
 
@@ -473,6 +481,12 @@ fn gen_body_from_db(
     owner_id: i64,
     ctx: &ExprCtx,
 ) -> Result<(), String> {
+    // Check if this is a matching method body (has match_arm rows)
+    let arms = db::query_match_arms(db, owner_id)?;
+    if !arms.is_empty() {
+        return gen_matching_body_from_db(out, db, owner_id, ctx, &arms);
+    }
+
     let children = db::query_child_exprs(db, owner_id)?;
 
     if children.is_empty() {
@@ -494,6 +508,38 @@ fn gen_body_from_db(
         let is_last = i == children.len() - 1;
         gen_statement_from_db(out, db, *child_id, kind, value.as_deref(), &mut ctx, &indent, is_last)?;
     }
+    Ok(())
+}
+
+/// Generate Rust match block from a matching method body.
+/// The method params are the match targets, the match_arm rows are the arms.
+fn gen_matching_body_from_db(
+    out: &mut String,
+    db: &DbInstance,
+    method_id: i64,
+    ctx: &ExprCtx,
+    arms: &[(i64, Vec<String>, Option<i64>)],
+) -> Result<(), String> {
+    let indent = "    ".repeat(ctx.indent);
+    let arm_indent = "    ".repeat(ctx.indent + 1);
+
+    // The match target is `self` for single-param matching methods
+    // For multi-param, we'd need to match on a tuple — for now, match on self
+    out.push_str(&format!("{indent}match self {{\n"));
+
+    for (_ordinal, patterns, body_expr_id) in arms {
+        if let Some(pat_str) = patterns.first() {
+            let pat = emit_pattern_from_db(pat_str, ctx);
+            let body = if let Some(bid) = body_expr_id {
+                emit_expr_from_db(db, *bid, ctx)?
+            } else {
+                "todo!()".to_string()
+            };
+            out.push_str(&format!("{arm_indent}{pat} => {body},\n"));
+        }
+    }
+
+    out.push_str(&format!("{indent}}}\n"));
     Ok(())
 }
 
@@ -524,11 +570,64 @@ fn gen_statement_from_db(
             let name = value.unwrap_or("");
             let var_name = to_snake_case(name);
             let children = db::query_child_exprs(db, expr_id)?;
-            if let Some((child_id, _kind, _ord, _val)) = children.first() {
-                let val = emit_expr_from_db(db, *child_id, ctx)?;
-                out.push_str(&format!("{indent}let {var_name} = {val};\n"));
-                ctx.bindings.insert(name.to_string(), var_name);
+            if children.is_empty() {
+                out.push_str(&format!("{indent}let {var_name} = {name} {{}};\n"));
+            } else if children.len() == 1 {
+                let (child_id, child_kind, _ord, child_val) = &children[0];
+                if child_kind == "struct_construct" {
+                    // Single field pair: Value(5.0) → Radius { value: 5.0 }
+                    // The struct_construct's name is the field name, wrap in binding type
+                    let field_name = to_snake_case(child_val.as_deref().unwrap_or(""));
+                    let grandchildren = db::query_child_exprs(db, *child_id)?;
+                    if let Some((gc_id, _gk, _go, _gv)) = grandchildren.first() {
+                        let gc_inner = db::query_child_exprs(db, *gc_id)?;
+                        if let Some((val_id, _vk, _vo, _vv)) = gc_inner.first() {
+                            let v = emit_expr_from_db(db, *val_id, ctx)?;
+                            out.push_str(&format!("{indent}let {var_name} = {name} {{ {field_name}: {v} }};\n"));
+                        } else {
+                            let v = emit_expr_from_db(db, *gc_id, ctx)?;
+                            out.push_str(&format!("{indent}let {var_name} = {name} {{ {field_name}: {v} }};\n"));
+                        }
+                    } else {
+                        out.push_str(&format!("{indent}let {var_name} = {name} {{}};\n"));
+                    }
+                } else {
+                    // Single value — primitive or expression
+                    let val = emit_expr_from_db(db, *child_id, ctx)?;
+                    out.push_str(&format!("{indent}let {var_name} = {val};\n"));
+                }
+            } else {
+                // Multiple children — struct field pairs from .new(Field(val) ...)
+                // Wrap in the type name since .new() knows the type
+                let mut field_inits = Vec::new();
+                for (child_id, child_kind, _ord, child_val) in &children {
+                    if child_kind == "struct_field" {
+                        let fname = to_snake_case(child_val.as_deref().unwrap_or(""));
+                        let inner = db::query_child_exprs(db, *child_id)?;
+                        if let Some((val_id, _k, _o, _v)) = inner.first() {
+                            let v = emit_expr_from_db(db, *val_id, ctx)?;
+                            field_inits.push(format!("{fname}: {v}"));
+                        }
+                    } else if child_kind == "struct_construct" {
+                        // A field initializer like Value(5.0) parsed as struct_construct
+                        let inner_name = child_val.as_deref().unwrap_or("");
+                        let fname = to_snake_case(inner_name);
+                        let grandchildren = db::query_child_exprs(db, *child_id)?;
+                        if let Some((gc_id, _gk, _go, _gv)) = grandchildren.first() {
+                            let gc_children = db::query_child_exprs(db, *gc_id)?;
+                            if let Some((val_id, _vk, _vo, _vv)) = gc_children.first() {
+                                let v = emit_expr_from_db(db, *val_id, ctx)?;
+                                field_inits.push(format!("{fname}: {v}"));
+                            }
+                        }
+                    } else {
+                        let v = emit_expr_from_db(db, *child_id, ctx)?;
+                        field_inits.push(v);
+                    }
+                }
+                out.push_str(&format!("{indent}let {var_name} = {name} {{ {} }};\n", field_inits.join(", ")));
             }
+            ctx.bindings.insert(name.to_string(), var_name);
         }
         "sub_type_new" => {
             // Format: "Name:Type"
@@ -539,11 +638,40 @@ fn gen_statement_from_db(
                     let var_name = to_snake_case(name);
                     let rust_type = aski_type_to_rust(type_name);
                     let children = db::query_child_exprs(db, expr_id)?;
-                    if let Some((child_id, _kind, _ord, _val)) = children.first() {
-                        let child_val = emit_expr_from_db(db, *child_id, ctx)?;
-                        out.push_str(&format!("{indent}let {var_name}: {rust_type} = {child_val};\n"));
-                        ctx.bindings.insert(name.to_string(), var_name);
+                    let is_primitive = matches!(type_name, "U8"|"U16"|"U32"|"U64"|"U128"|"I8"|"I16"|"I32"|"I64"|"I128"|"F32"|"F64"|"Bool"|"String");
+                    if is_primitive || children.len() == 1 {
+                        // Primitive or single expression — just emit with type annotation
+                        if let Some((child_id, _kind, _ord, _val)) = children.first() {
+                            let child_val = emit_expr_from_db(db, *child_id, ctx)?;
+                            out.push_str(&format!("{indent}let {var_name}: {rust_type} = {child_val};\n"));
+                        }
+                    } else if children.is_empty() {
+                        out.push_str(&format!("{indent}let {var_name} = {type_name} {{}};\n"));
+                    } else {
+                        // Multiple children — struct field pairs
+                        let mut field_inits = Vec::new();
+                        for (child_id, child_kind, _ord, child_val) in &children {
+                            if child_kind == "struct_construct" {
+                                let field_name = to_snake_case(child_val.as_deref().unwrap_or(""));
+                                let grandchildren = db::query_child_exprs(db, *child_id)?;
+                                if let Some((gc_id, _gk, _go, _gv)) = grandchildren.first() {
+                                    let gc_inner = db::query_child_exprs(db, *gc_id)?;
+                                    if let Some((val_id, _vk, _vo, _vv)) = gc_inner.first() {
+                                        let v = emit_expr_from_db(db, *val_id, ctx)?;
+                                        field_inits.push(format!("{field_name}: {v}"));
+                                    } else {
+                                        let v = emit_expr_from_db(db, *gc_id, ctx)?;
+                                        field_inits.push(format!("{field_name}: {v}"));
+                                    }
+                                }
+                            } else {
+                                let v = emit_expr_from_db(db, *child_id, ctx)?;
+                                field_inits.push(v);
+                            }
+                        }
+                        out.push_str(&format!("{indent}let {var_name} = {type_name} {{ {} }};\n", field_inits.join(", ")));
                     }
+                    ctx.bindings.insert(name.to_string(), var_name);
                 }
             }
         }
