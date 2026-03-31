@@ -55,6 +55,9 @@ module.exports = grammar({
     [$.sub_type_decl, $._primary_expr, $.closure],
     [$.commit_arm],
     [$.backtrack_arm],
+    [$._arm_pattern, $._primary_expr],
+    [$._arm_pattern, $.sub_type_decl, $._primary_expr, $.closure],
+    [$._arm_pattern, $.sub_type_new, $.binding_decl, $._primary_expr, $.closure],
   ],
 
   rules: {
@@ -357,6 +360,15 @@ module.exports = grammar({
     // {guard_expr} — Saturnian gate on an arm
     arm_guard: $ => seq('{', $._expr, '}'),
 
+    // v0.9: [||] comprehension — declarative iteration
+    // [| @Source (pattern) result {guard} |]
+    comprehension: $ => seq(
+      '[|',
+      repeat1($._expr),  // source(s)
+      repeat1($.match_method_arm),  // arms (commit/backtrack)
+      '|]',
+    ),
+
     // Patterns inside match arms
     _arm_pattern: $ => choice(
       $.type_identifier,
@@ -504,6 +516,7 @@ module.exports = grammar({
       $.collection_construction,
       $.break_expr,
       $.continue_expr,
+      $.comprehension,
     ),
 
     paren_expr: $ => seq('(', $._expr, ')'),
