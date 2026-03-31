@@ -1072,4 +1072,41 @@ mod tests {
             other => panic!("expected InherentImpl, got {:?}", other),
         }
     }
+
+    #[test]
+    fn parse_subtype_decl_in_body() {
+        // SubTypeDecl (Name Type) parses as a statement — used for local sub-types
+        let src = "Main [ Result String ]";
+        let items = parse_source(src).unwrap();
+        match &items[0].node {
+            Item::Main(m) => {
+                match &m.body {
+                    Body::Block(stmts) => {
+                        assert_eq!(stmts.len(), 1);
+                        assert!(matches!(&stmts[0].node, Expr::SubTypeDecl(name, _) if name == "Result"));
+                    }
+                    other => panic!("expected Block, got {:?}", other),
+                }
+            }
+            other => panic!("expected Main, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parse_mutable_binding() {
+        let src = "Main [ ~@Counter U32.new(0) ]";
+        let items = parse_source(src).unwrap();
+        match &items[0].node {
+            Item::Main(m) => {
+                match &m.body {
+                    Body::Block(stmts) => {
+                        assert_eq!(stmts.len(), 1);
+                        assert!(matches!(&stmts[0].node, Expr::MutableNew(name, _, _) if name == "Counter"));
+                    }
+                    other => panic!("expected Block, got {:?}", other),
+                }
+            }
+            other => panic!("expected Main, got {:?}", other),
+        }
+    }
 }
