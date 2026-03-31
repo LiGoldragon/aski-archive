@@ -15,12 +15,14 @@
 ;;   Names ARE meaning — every binding name is a sub-type. No abbreviations.
 ;;   @Radius.new(Value(5.0)) — name matches type, no redundancy.
 ;;   @CircleRadius Radius.new(Value(5.0)) — different name creates sub-type.
-;;   Everything is a domain. Enum and struct are both domains.
-;;   An enum-domain has variants. A struct-domain has fields.
-;;   Every domain is a variant of Domain — the top-level type universe.
-;;   A data-carrying variant carries a domain: if a domain with that name
-;;   exists, its definition IS the variant's data. No special linking syntax.
-;;   Binary: first byte = Domain variant ordinal, then the domain's own data.
+;;   Everything is a domain. A Domain defines the structure of the domains
+;;   it contains. Enumerators create branches. Structs create leaves.
+;;   (A leaf can contain branches — the tree metaphor doesn't map to a
+;;   real-world tree, but the recursion is natural.)
+;;   World is the top-level Domain that contains all domains.
+;;   Every domain is a variant of World. If a variant name matches an
+;;   existing domain, that domain IS the variant's data.
+;;   Binary: first byte = World variant ordinal, then the domain's own data.
 
 
 ;; =============================================================
@@ -120,24 +122,24 @@
 ;; 7. DOMAINS — everything is a domain
 ;; =============================================================
 ;;
-;; There is no enum/struct distinction. Everything is a domain.
-;; An enum-domain has variants in solar (). A struct-domain has fields
-;; in saturnian {}. Both are domains. Both are variants of Domain.
+;; A Domain defines the structure of the domains it contains.
+;; Enumerators (solar parens) create branches — choices between sub-domains.
+;; Structs (saturnian braces) create leaves — composite values with named fields.
+;; A leaf can contain branches: the tree is recursive, not a real-world tree.
 ;;
-;; Every domain declaration creates a variant of Domain — the top-level
-;; type universe. If a variant has a domain defined with the same name,
-;; that domain IS the data carried by the variant. No linking syntax needed.
+;; World is the top-level Domain. Every domain declaration creates a variant
+;; of World. If a variant name matches an existing domain, that domain IS
+;; the data carried by the variant. No linking syntax needed — the name is
+;; the link.
 ;;
-;; ENUM-DOMAIN: variants in ()
-;; STRUCT-DOMAIN: fields in {}
+;; Variant forms:
+;;   Variant              Unit — no data (leaf of the branch)
+;;   Variant (Type)       Solar wrap — carries a single value
+;;   Variant { fields }   Struct — named fields (inline leaf)
+;;   Variant (A B C)      Inline enum — sub-branches
 ;;
-;; Variant forms inside enum-domains:
-;;   Variant              Unit — no data
-;;   Variant (Type)       Solar wrap — carries a single value (newtype)
-;;   Variant { fields }   Carries named fields (inline struct-domain)
-;;   Variant (A B C)      Carries an inline enum-domain
-;;
-;; If a variant name matches an existing domain, that domain IS its data.
+;; If a variant name matches a domain defined elsewhere, that domain
+;; IS the variant's data. Separate definition, automatic linking.
 
 ;; Enum-domains
 Element (Fire Earth Air Water)
