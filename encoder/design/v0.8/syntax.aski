@@ -1205,7 +1205,62 @@ Main [
 
 
 ;; =============================================================
-;; 44. ASYNC BY DEFAULT
+;; 44. PARAM TYPE INFERENCE
+;; =============================================================
+;;
+;; If a param name matches an existing type, the type is inferred.
+;; No annotation needed. Only annotate when the name differs.
+;;
+;;   @Sign                  ;; infers type Sign (Sign exists)
+;;   @Other Planet          ;; creates sub-type Other wrapping Planet
+;;
+;; Same rule as bindings — the name IS the type unless stated otherwise.
+
+Planet [
+  dignity(:@Self @Sign) Dignity (|
+    (Sun Leo)     Ruler
+    (_ _)         Peregrine
+  |)
+
+  ;; @Sign infers Sign. No "Sign" annotation needed.
+  ;; @Other Planet creates sub-type Other wrapping Planet:
+  distance(:@Self @Other) F64 [
+    ___ ;; @Other is type Planet because we wrote @Other Planet
+  ]
+]
+
+
+;; =============================================================
+;; 45. BINARY ENCODING — aski↔bytes codec
+;; =============================================================
+;;
+;; Every aski value has a binary form: ordinal bytes.
+;; The codec converts bidirectionally between aski text and bytes.
+;; World is the implicit schema — first byte identifies the domain.
+;;
+;; ENCODE: aski construction syntax → ordinal bytes
+;;   "Placement(Body(Jupiter) Position(Sagittarius) HouseNum(Ninth))"
+;;   → [world_ord, 5, 8, 8]
+;;
+;; DECODE: ordinal bytes → aski construction syntax
+;;   [world_ord, 5, 8, 8]
+;;   → "Placement(Body(Jupiter) Position(Sagittarius) HouseNum(Ninth))"
+;;
+;; ROUND-TRIP: encode(decode(bytes)) == bytes
+;;
+;; Self-describing: first byte = World variant ordinal.
+;; No type parameter needed — the data carries its own identity.
+;; rkyv is the serialization format. Unit-variant domains serialize
+;; as a single discriminant byte = the ordinal.
+;;
+;; The CozoDB variant relation IS the string table:
+;;   variant { domain_id, ordinal => name, wraps }
+;; Swap the variant names in the DB → swap the display language.
+;; Zero code changes for translation.
+
+
+;; =============================================================
+;; 46. ASYNC BY DEFAULT
 ;; =============================================================
 ;;
 ;; Every function is async. No sync/async distinction in the surface
@@ -1215,7 +1270,7 @@ Main [
 
 
 ;; =============================================================
-;; 45. OPERATOR PRECEDENCE (highest to lowest)
+;; 47. OPERATOR PRECEDENCE (highest to lowest)
 ;; =============================================================
 ;;
 ;;  1. .                  access
@@ -1231,7 +1286,7 @@ Main [
 
 
 ;; =============================================================
-;; 46. ELIMINATED — no keywords for any of these
+;; 48. ELIMINATED — no keywords for any of these
 ;; =============================================================
 ;;
 ;; fn          -> Type [name(params) Type [body]] or Type [name(params) Type (| arms |)]
@@ -1262,6 +1317,12 @@ Main [
 ;; ordinal _N  -> named struct inputs
 ;; if guard    -> {} per-arm guard on match
 ;; backtrack   -> [] arm delimiter in (| |)
+;; Box<T>      -> auto-boxed by compiler for recursive types
+;; enum/struct -> both are domains — delimiter determines form
+;; type annot  -> @Sign infers type Sign if it exists
+;; String data -> ordinals in types, DB is the string table
+;; serde/json  -> rkyv binary encoding, aski text is the human form
+;; Display     -> codec decode: bytes → aski construction syntax
 
 
 ;; =============================================================
