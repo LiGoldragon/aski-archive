@@ -216,20 +216,38 @@ pub(crate) fn trait_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + 
         })
 }
 
+/// An impl member: either an associated type `PascalName Type` (consumed/discarded)
+/// or a method definition (returned). Associated types are parsed and discarded
+/// so they don't block parsing. TODO: proper AST storage for associated types.
+fn impl_member() -> impl Parser<Token, Option<MethodDef>, Error = Simple<Token>> + Clone {
+    // Associated type: PascalName PascalName — two PascalCase identifiers.
+    // Method defs start with camelCase, so there's no ambiguity.
+    // We parse and discard associated types for now.
+    let assoc_type = pascal()
+        .then(type_ref())
+        .map(|_| None);
+
+    let method = method_def().map(Some);
+
+    choice((assoc_type, method))
+}
+
 /// Trait impl: `TraitName [TypeName [methods...]]`
 /// Or inherent impl: `TypeName [methods...]`
 pub(crate) fn impl_block() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
     // Inner impl block for one type: `TypeName [method1 method2 ...]`
+    // Members can be method defs or associated type defs (which are discarded).
     let type_impl = pascal()
         .then(
             skip_newlines()
-                .ignore_then(method_def())
+                .ignore_then(impl_member())
                 .separated_by(skip_newlines())
                 .allow_trailing()
                 .then_ignore(skip_newlines())
                 .delimited_by(tok(Token::LBracket), tok(Token::RBracket)),
         )
-        .map_with_span(|(target, methods), span| {
+        .map_with_span(|(target, members), span| {
+            let methods: Vec<MethodDef> = members.into_iter().flatten().collect();
             TypeImpl {
                 target,
                 methods,

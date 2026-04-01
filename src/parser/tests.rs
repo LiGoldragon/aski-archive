@@ -463,3 +463,59 @@ fn parse_instance_bind_pattern() {
         other => panic!("expected InherentImpl, got {:?}", other),
     }
 }
+
+// === v0.9 sequence destructure and associated type tests ===
+
+#[test]
+fn parse_sequence_destructure() {
+    let src = r#"List [
+  head(:@Self) String (|
+    ((@Head | @Rest)) @Head
+    (_) "empty"
+  |)
+]"#;
+    let items = parse_source(src).unwrap();
+    match &items[0].node {
+        Item::InherentImpl(ii) => {
+            match &ii.methods[0].body {
+                Body::MatchBody(arms) => {
+                    assert_eq!(arms.len(), 2);
+                    match &arms[0].patterns[0] {
+                        Pattern::Destructure { head, tail } => {
+                            assert_eq!(head.len(), 1);
+                            assert!(matches!(&head[0], Pattern::InstanceBind(n) if n == "Head"));
+                            assert_eq!(tail.as_deref(), Some("Rest"));
+                        }
+                        other => panic!("expected Destructure pattern, got {:?}", other),
+                    }
+                }
+                other => panic!("expected MatchBody, got {:?}", other),
+            }
+        }
+        other => panic!("expected InherentImpl, got {:?}", other),
+    }
+}
+
+#[test]
+fn parse_associated_type_in_impl() {
+    // Associated type `Output Point` should be parsed and discarded;
+    // the method `add` should still be parsed correctly.
+    let src = r#"Add [Point [
+  Output Point
+  add(:@Self @Rhs Point) Point [
+    ^Point(X([@Self.X + @Rhs.X]) Y([@Self.Y + @Rhs.Y]))
+  ]
+]]"#;
+    let items = parse_source(src).unwrap();
+    match &items[0].node {
+        Item::TraitImpl(ti) => {
+            assert_eq!(ti.trait_name, "Add");
+            assert_eq!(ti.impls.len(), 1);
+            assert_eq!(ti.impls[0].target, "Point");
+            // Associated type was discarded — only the method remains
+            assert_eq!(ti.impls[0].methods.len(), 1);
+            assert_eq!(ti.impls[0].methods[0].name, "add");
+        }
+        other => panic!("expected TraitImpl, got {:?}", other),
+    }
+}

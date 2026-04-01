@@ -25,6 +25,19 @@ pub(crate) fn match_pattern() -> impl Parser<Token, Pattern, Error = Simple<Toke
             )
             .map(|(name, inner)| Pattern::DataCarrying(name, Box::new(inner)));
 
+        // Sequence destructure in parens: `(@Head | @Rest)` — @-bindings with pipe
+        let seq_destructure = tok(Token::At)
+            .ignore_then(pascal())
+            .then(
+                tok(Token::Pipe)
+                    .ignore_then(tok(Token::At).ignore_then(pascal()))
+            )
+            .delimited_by(tok(Token::LParen), tok(Token::RParen))
+            .map(|(head_name, tail_name)| Pattern::Destructure {
+                head: vec![Pattern::InstanceBind(head_name)],
+                tail: Some(tail_name),
+            });
+
         // Or-pattern in parens: `(Fire | Air)`
         let or_pattern = pascal()
             .then(
@@ -48,7 +61,7 @@ pub(crate) fn match_pattern() -> impl Parser<Token, Pattern, Error = Simple<Toke
             _ => Pattern::Variant(name),
         });
 
-        choice((wildcard, string_pat, instance_bind, or_pattern, data_carrying, variant))
+        choice((wildcard, string_pat, instance_bind, seq_destructure, or_pattern, data_carrying, variant))
     })
 }
 

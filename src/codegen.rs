@@ -135,6 +135,18 @@ fn gen_domain_from_db(
         .map(|(_, n)| n.clone())
         .collect();
 
+    // Build a map of variant names that have struct fields (stored as child struct nodes).
+    // These are struct variants: `Variant { Field Type ... }`
+    let mut struct_variant_fields: HashMap<String, Vec<(i32, String, String)>> = HashMap::new();
+    for (_ord, vname, _wraps) in &variants {
+        // Try to get struct fields for this variant name
+        if let Ok(fields) = db::query_struct_fields(db, vname) {
+            if !fields.is_empty() && !sub_domain_names.contains(vname) {
+                struct_variant_fields.insert(vname.clone(), fields);
+            }
+        }
+    }
+
     // Generate child sub-domains first (inline domain variants)
     for (_ord, vname, _wraps) in &variants {
         if sub_domain_names.contains(vname) && vname != name {
@@ -142,12 +154,35 @@ fn gen_domain_from_db(
         }
     }
 
-    out.push_str(config.enum_derives());
+    // Check if enum has any data-carrying variants — if so, can't derive Copy
+    let has_data = variants.iter().any(|(_, vname, wraps)| {
+        wraps.is_some() || struct_variant_fields.contains_key(vname) ||
+        (sub_domain_names.contains(vname) && vname != name)
+    });
+    if has_data {
+        // Data-carrying enum — use Clone only (not Copy)
+        if config.rkyv {
+            out.push_str("#[derive(Debug, Clone, PartialEq, Eq, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]\n");
+        } else {
+            out.push_str("#[derive(Debug, Clone, PartialEq, Eq)]\n");
+        }
+    } else {
+        out.push_str(config.enum_derives());
+    }
     out.push_str(&format!("pub enum {name} {{\n"));
     for (_ord, vname, wraps) in &variants {
         if sub_domain_names.contains(vname) && vname != name {
             // Inline domain variant — wraps the generated sub-enum
             out.push_str(&format!("    {vname}({vname}),\n"));
+        } else if let Some(ref fields) = struct_variant_fields.get(vname) {
+            // Struct variant: Variant { field: Type, ... }
+            out.push_str(&format!("    {vname} {{\n"));
+            for (_ford, fname, ftype) in *fields {
+                let rust_type = aski_type_to_rust(ftype);
+                let field_name = to_snake_case(fname);
+                out.push_str(&format!("        {field_name}: {rust_type},\n"));
+            }
+            out.push_str("    },\n");
         } else if let Some(w) = wraps {
             let rust_type = aski_type_to_rust(w);
             if needs_box.contains(&(name.to_string(), vname.clone())) || w == name {
@@ -171,6 +206,26 @@ fn gen_domain_from_db(
     Ok(())
 }
 
+/// Check if an aski type name is Copy-eligible.
+/// Copy-eligible: primitive numeric/bool types and domain enums with no data-carrying variants.
+fn is_copy_eligible(type_name: &str, db: &DbInstance) -> bool {
+    match type_name {
+        "U8" | "U16" | "U32" | "U64" | "U128"
+        | "I8" | "I16" | "I32" | "I64" | "I128"
+        | "F32" | "F64" | "Bool" => true,
+        _ => {
+            // Check if it's a domain (enum) with no data-carrying variants
+            if let Ok(variants) = db::query_domain_variants(db, type_name) {
+                if !variants.is_empty() {
+                    // It is a domain — check that no variant carries data
+                    return variants.iter().all(|(_, _, wraps)| wraps.is_none());
+                }
+            }
+            false
+        }
+    }
+}
+
 fn gen_struct_from_db(
     out: &mut String,
     db: &DbInstance,
@@ -179,7 +234,25 @@ fn gen_struct_from_db(
     needs_box: &std::collections::HashSet<(String, String)>,
 ) -> Result<(), String> {
     let fields = db::query_struct_fields(db, name)?;
-    out.push_str(config.struct_derives());
+
+    // Check if all fields are Copy-eligible — if so, derive Copy
+    let all_copy = !fields.is_empty() && fields.iter().all(|(_, _, ftype)| {
+        // Boxed fields are not Copy
+        if needs_box.contains(&(name.to_string(), ftype.clone())) {
+            return false;
+        }
+        is_copy_eligible(ftype, db)
+    });
+
+    if all_copy {
+        if config.rkyv {
+            out.push_str("#[derive(Debug, Copy, Clone, rkyv::Archive, rkyv::Serialize, rkyv::Deserialize)]\n");
+        } else {
+            out.push_str("#[derive(Debug, Copy, Clone)]\n");
+        }
+    } else {
+        out.push_str(config.struct_derives());
+    }
     out.push_str(&format!("pub struct {name} {{\n"));
     for (_ord, fname, ftype) in &fields {
         let rust_type = aski_type_to_rust(ftype);
@@ -1046,6 +1119,39 @@ fn emit_expr_from_db(
             }
             Ok(format!("{base}.{snake}({})", args.join(", ")))
         }
+        "comprehension" => {
+            let children = db::query_child_exprs(db, expr_id)?;
+            // child 0 = source, child 1 = output (optional), child 2 = guard (optional)
+            let source = if let Some((child_id, _, _, _)) = children.first() {
+                emit_expr_from_db(db, *child_id, ctx)?
+            } else {
+                return Ok("todo!()".to_string());
+            };
+            let output_expr = children.iter().find(|(_, _, ord, _)| *ord == 1);
+            let guard_expr = children.iter().find(|(_, _, ord, _)| *ord == 2);
+            match (output_expr, guard_expr) {
+                (None, None) => {
+                    // Source-only comprehension: identity
+                    Ok(format!("{source}.clone()"))
+                }
+                (Some((out_id, _, _, _)), None) => {
+                    // Map only
+                    let output = emit_expr_from_db(db, *out_id, ctx)?;
+                    Ok(format!("{source}.iter().map(|item| {output}).collect::<Vec<_>>()"))
+                }
+                (None, Some((guard_id, _, _, _))) => {
+                    // Filter only
+                    let guard = emit_expr_from_db(db, *guard_id, ctx)?;
+                    Ok(format!("{source}.iter().filter(|item| {guard}).cloned().collect::<Vec<_>>()"))
+                }
+                (Some((out_id, _, _, _)), Some((guard_id, _, _, _))) => {
+                    // Filter + map
+                    let output = emit_expr_from_db(db, *out_id, ctx)?;
+                    let guard = emit_expr_from_db(db, *guard_id, ctx)?;
+                    Ok(format!("{source}.iter().filter(|item| {guard}).map(|item| {output}).collect::<Vec<_>>()"))
+                }
+            }
+        }
         "stub" => Ok("todo!()".to_string()),
         _ => Ok("todo!()".to_string()),
     }
@@ -1392,9 +1498,56 @@ mod tests {
 
         let config = CodegenConfig { rkyv: false };
         let code = generate_rust_from_db_with_config(&db, &config).unwrap();
-        // Domains always get Copy (unit enums)
-        // Structs with all-Copy fields should too — but this needs codegen update
-        // For now just verify struct is generated
+        eprintln!("=== Generated ===\n{code}");
         assert!(code.contains("pub struct Point"));
+        assert!(code.contains("Copy"), "all-Copy-field struct should derive Copy: {code}");
+    }
+
+    #[test]
+    fn codegen_copy_derive_not_for_string() {
+        let db = create_db().unwrap();
+        // String is not Copy — should NOT get Copy derive
+        let src = "Person { Name String Age U32 }";
+        let items = parse_source(src).unwrap();
+        insert_ast(&db, &items).unwrap();
+
+        let config = CodegenConfig { rkyv: false };
+        let code = generate_rust_from_db_with_config(&db, &config).unwrap();
+        eprintln!("=== Generated ===\n{code}");
+        assert!(code.contains("pub struct Person"));
+        assert!(!code.contains("Copy"), "struct with String field should not derive Copy: {code}");
+    }
+
+    #[test]
+    fn codegen_comprehension() {
+        let db = create_db().unwrap();
+        let src = "Main [ [| @AllSigns @Sign.element {@Sign.modality == Cardinal} |] ]";
+        let items = parse_source(src).unwrap();
+        insert_ast(&db, &items).unwrap();
+
+        let config = CodegenConfig { rkyv: false };
+        let code = generate_rust_from_db_with_config(&db, &config).unwrap();
+        eprintln!("=== Generated ===\n{code}");
+        assert!(code.contains("iter()"), "comprehension should generate iterator chain: {code}");
+        assert!(code.contains("filter("), "comprehension with guard should use filter: {code}");
+        assert!(code.contains("map("), "comprehension with output should use map: {code}");
+        assert!(code.contains("collect"), "comprehension should collect: {code}");
+    }
+
+    #[test]
+    fn codegen_struct_variant() {
+        let db = create_db().unwrap();
+        let src = "Shape (Circle (F64) Rectangle { Width F64 Height F64 })";
+        let items = parse_source(src).unwrap();
+        insert_ast(&db, &items).unwrap();
+
+        let config = CodegenConfig { rkyv: false };
+        let code = generate_rust_from_db_with_config(&db, &config).unwrap();
+        eprintln!("=== Generated ===\n{code}");
+        assert!(code.contains("pub enum Shape"), "should generate enum: {code}");
+        assert!(code.contains("Circle(f64)"), "should have newtype variant: {code}");
+        assert!(code.contains("Rectangle {"), "should have struct variant: {code}");
+        assert!(code.contains("width: f64"), "struct variant should have width field: {code}");
+        assert!(code.contains("height: f64"), "struct variant should have height field: {code}");
     }
 }
