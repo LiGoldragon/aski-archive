@@ -67,12 +67,12 @@ fn parse_main() {
 
 #[test]
 fn parse_trait_decl() {
-    let src = "Classifiable ([element(:@Self) Element])";
+    let src = "classify ([element(:@Self) Element])";
     let items = parse_source(src).unwrap();
     assert_eq!(items.len(), 1);
     match &items[0].node {
         Item::Trait(t) => {
-            assert_eq!(t.name, "Classifiable");
+            assert_eq!(t.name, "classify");
             assert_eq!(t.methods.len(), 1);
             assert_eq!(t.methods[0].name, "element");
             assert!(matches!(&t.methods[0].params[0], Param::BorrowSelf));
@@ -500,7 +500,7 @@ fn parse_sequence_destructure() {
 fn parse_associated_type_in_impl() {
     // Associated type `Output Point` should be parsed and discarded;
     // the method `add` should still be parsed correctly.
-    let src = r#"Add [Point [
+    let src = r#"add [Point [
   Output Point
   add(:@Self @Rhs Point) Point [
     ^Point(X([@Self.X + @Rhs.X]) Y([@Self.Y + @Rhs.Y]))
@@ -509,7 +509,7 @@ fn parse_associated_type_in_impl() {
     let items = parse_source(src).unwrap();
     match &items[0].node {
         Item::TraitImpl(ti) => {
-            assert_eq!(ti.trait_name, "Add");
+            assert_eq!(ti.trait_name, "add");
             assert_eq!(ti.impls.len(), 1);
             assert_eq!(ti.impls[0].target, "Point");
             // Associated type was discarded — only the method remains
@@ -517,5 +517,58 @@ fn parse_associated_type_in_impl() {
             assert_eq!(ti.impls[0].methods[0].name, "add");
         }
         other => panic!("expected TraitImpl, got {:?}", other),
+    }
+}
+
+#[test]
+fn parse_owned_self_param() {
+    let src = "String [\n  process(@Self) Bool [\n    ^@Self.len > 0\n  ]\n]";
+    let items = parse_source(src).unwrap();
+    match &items[0].node {
+        Item::InherentImpl(ii) => {
+            assert!(matches!(&ii.methods[0].params[0], Param::OwnedSelf));
+        }
+        other => panic!("expected InherentImpl, got {:?}", other),
+    }
+}
+
+#[test]
+fn parse_borrowed_struct_field() {
+    let src = "Excerpt { Text :String Page U32 }";
+    let items = parse_source(src).unwrap();
+    match &items[0].node {
+        Item::Struct(s) => {
+            assert_eq!(s.fields.len(), 2);
+            assert!(matches!(&s.fields[0].type_ref, TypeRef::Borrowed(_)));
+            assert_eq!(s.fields[0].name, "Text");
+        }
+        other => panic!("expected Struct, got {:?}", other),
+    }
+}
+
+#[test]
+fn parse_supertraits() {
+    let src = "describe (display classify [describe(:@Self) String])";
+    let items = parse_source(src).unwrap();
+    match &items[0].node {
+        Item::Trait(t) => {
+            assert_eq!(t.name, "describe");
+            assert_eq!(t.supertraits, vec!["display", "classify"]);
+            assert_eq!(t.methods.len(), 1);
+        }
+        other => panic!("expected Trait, got {:?}", other),
+    }
+}
+
+#[test]
+fn parse_type_alias() {
+    let src = "SignList Vec{Sign}";
+    let items = parse_source(src).unwrap();
+    match &items[0].node {
+        Item::TypeAlias(a) => {
+            assert_eq!(a.name, "SignList");
+            assert!(matches!(&a.target, TypeRef::Parameterized(n, _) if n == "Vec"));
+        }
+        other => panic!("expected TypeAlias, got {:?}", other),
     }
 }

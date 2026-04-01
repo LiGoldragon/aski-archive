@@ -14,16 +14,16 @@ impl<T> Spanned<T> {
     }
 }
 
-/// Top-level item in an aski v0.8 source file.
+/// Top-level item in an aski v0.9 source file.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Item {
     /// Domain declaration: `Name (Variant1 Variant2 ...)`
     Domain(DomainDecl),
     /// Struct declaration: `Name { Field Type ... }`
     Struct(StructDecl),
-    /// Trait declaration: `Name ([method signatures])`
+    /// Trait declaration: `traitName ([method signatures])`
     Trait(TraitDecl),
-    /// Trait implementation: `TraitName [TypeName [methods]]`
+    /// Trait implementation: `traitName [TypeName [methods]]`
     TraitImpl(TraitImplDecl),
     /// Inherent impl: `TypeName [methods]`
     InherentImpl(InherentImplDecl),
@@ -31,6 +31,8 @@ pub enum Item {
     Const(ConstDecl),
     /// Main entry point: `Main [ body ]`
     Main(MainDecl),
+    /// Type alias: `ChartResult Result{NatalChart ChartError}`
+    TypeAlias(TypeAliasDecl),
 }
 
 /// Domain (enum) declaration.
@@ -79,6 +81,8 @@ pub struct Field {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TraitDecl {
     pub name: String,
+    /// Supertrait names (camelCase): `print (display [methods])`
+    pub supertraits: Vec<String>,
     pub methods: Vec<MethodSig>,
     pub span: Span,
 }
@@ -144,7 +148,7 @@ pub struct MainDecl {
 }
 
 /// A parameter in a method signature.
-/// v0.8: `@Type` (same-type), `@Name Type` (sub-type), `:@Self`, `~@Self`
+/// `@Type` (same-type), `@Name Type` (sub-type), `:@Self`, `~@Self`, `@Self` (owned)
 #[derive(Debug, Clone, PartialEq)]
 pub enum Param {
     /// `@Type` — same-type: name matches existing type, moved
@@ -155,6 +159,8 @@ pub enum Param {
     BorrowSelf,
     /// `~@Self` — mutable borrow of self
     MutBorrowSelf,
+    /// `@Self` — owned/consumed self (move semantics)
+    OwnedSelf,
     /// `:@Type` — immutable borrow (same-type)
     Borrow(String),
     /// `~@Type` — mutable borrow (same-type)
@@ -170,6 +176,8 @@ pub enum TypeRef {
     Parameterized(String, Vec<TypeRef>),
     /// Self type
     SelfType,
+    /// Borrowed type: `:String` in struct fields
+    Borrowed(Box<TypeRef>),
 }
 
 impl TypeRef {
@@ -178,6 +186,7 @@ impl TypeRef {
             TypeRef::Named(n) => n,
             TypeRef::Parameterized(n, _) => n,
             TypeRef::SelfType => "Self",
+            TypeRef::Borrowed(inner) => inner.name(),
         }
     }
 }
@@ -248,6 +257,14 @@ pub enum Expr {
     },
     /// Error propagation: `expr?`
     ErrorProp(Box<Spanned<Expr>>),
+    /// Range: `start..end` or `start..=end`
+    Range {
+        start: Box<Spanned<Expr>>,
+        end: Box<Spanned<Expr>>,
+        inclusive: bool,
+    },
+    /// Yield: `>expr`
+    Yield(Box<Spanned<Expr>>),
 }
 
 /// Data for an inline match expression: `(| targets (pattern) result ... |)`
@@ -329,4 +346,12 @@ pub enum Pattern {
     StringLit(String),
     /// Instance binding in pattern: `@Name` — binds the matched value
     InstanceBind(String),
+}
+
+/// Type alias declaration: `ChartResult Result{NatalChart ChartError}`
+#[derive(Debug, Clone, PartialEq)]
+pub struct TypeAliasDecl {
+    pub name: String,
+    pub target: TypeRef,
+    pub span: Span,
 }

@@ -66,7 +66,7 @@ pub enum Token {
     Caret,
 
     #[token(">")]
-    Yield,
+    Gt,
 
     #[token("<")]
     Lt,
@@ -188,7 +188,7 @@ impl std::fmt::Display for Token {
             Token::At => write!(f, "@"),
             Token::Dollar => write!(f, "$"),
             Token::Caret => write!(f, "^"),
-            Token::Yield => write!(f, ">"),
+            Token::Gt => write!(f, ">"),
             Token::Lt => write!(f, "<"),
             Token::Ampersand => write!(f, "&"),
             Token::Tilde => write!(f, "~"),

@@ -125,6 +125,7 @@ pub fn type_ref_to_string(tr: &TypeRef) -> String {
             format!("{}({})", n, ps.join(" "))
         }
         TypeRef::SelfType => "Self".to_string(),
+        TypeRef::Borrowed(inner) => format!("&{}", type_ref_to_string(inner)),
     }
 }
 
@@ -154,6 +155,10 @@ fn insert_item(
         Item::InherentImpl(ii) => insert_inherent_impl(db, ids, ii, parent),
         Item::Const(c) => insert_const(db, ids, c, parent),
         Item::Main(m) => insert_main(db, ids, m, parent),
+        Item::TypeAlias(_) => {
+            // Type aliases are resolved at compile time, no DB storage needed yet
+            Ok(ids.next())
+        }
     }
 }
 
@@ -270,6 +275,7 @@ fn insert_param(
         Param::Named(n, tr) => ("named", Some(n.as_str()), Some(type_ref_to_string(tr).leak() as &str)),
         Param::BorrowSelf => ("borrow_self", None, None),
         Param::MutBorrowSelf => ("mut_borrow_self", None, None),
+        Param::OwnedSelf => ("owned_self", None, None),
         Param::Borrow(t) => ("borrow", None, Some(t.as_str())),
         Param::MutBorrow(t) => ("mut_borrow", None, Some(t.as_str())),
     };
@@ -664,6 +670,16 @@ fn insert_expr(
             for (i, arg) in args.iter().enumerate() {
                 insert_expr(db, ids, &arg.node, id, (i + 1) as i64)?;
             }
+        }
+        Expr::Range { start, end, inclusive } => {
+            let kind = if *inclusive { "range_inclusive" } else { "range_exclusive" };
+            put_expr(db, id, parent_id, kind, ordinal, None)?;
+            insert_expr(db, ids, &start.node, id, 0)?;
+            insert_expr(db, ids, &end.node, id, 1)?;
+        }
+        Expr::Yield(inner) => {
+            put_expr(db, id, parent_id, "yield", ordinal, None)?;
+            insert_expr(db, ids, &inner.node, id, 0)?;
         }
     }
 

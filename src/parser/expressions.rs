@@ -29,6 +29,11 @@ pub(crate) fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<
             .ignore_then(expr.clone())
             .map_with_span(|e, span| Spanned::new(Expr::Return(Box::new(e)), span));
 
+        // Yield: `#expr`
+        let yield_expr = tok(Token::Hash)
+            .ignore_then(expr.clone())
+            .map_with_span(|e, span| Spanned::new(Expr::Yield(Box::new(e)), span));
+
         // Instance reference: `@Type` — just the @ prefix + name
         let instance_ref = tok(Token::At)
             .ignore_then(pascal())
@@ -191,6 +196,7 @@ pub(crate) fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<
             stub,
             const_ref,
             return_expr,
+            yield_expr,
             match_expr,
             float_lit,
             int_lit,
@@ -273,7 +279,7 @@ pub(crate) fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<
             tok(Token::Gte).to(BinOp::Gte),
             tok(Token::Lte).to(BinOp::Lte),
             tok(Token::DoubleEq).to(BinOp::Eq),
-            tok(Token::Yield).to(BinOp::Gt),
+            tok(Token::Gt).to(BinOp::Gt),
             tok(Token::Lt).to(BinOp::Lt),
         ));
 

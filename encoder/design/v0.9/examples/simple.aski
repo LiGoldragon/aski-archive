@@ -44,11 +44,11 @@ Radius [
   ]
 ]
 
-;; Trait declaration — : for borrow
-Classifiable ([element(:@Self) Element])
+;; Trait declaration — : for borrow, camelCase = verb
+classify ([element(:@Self) Element])
 
 ;; Trait impl with match inside computed body
-Classifiable [Point [element(:@Self) Element [
+classify [Point [element(:@Self) Element [
   @IsPositive Bool.new([@Self.X > 0.0])
   ^(| @IsPositive
     (True)  Fire
@@ -65,9 +65,9 @@ Point [
   ]
 ]
 
-;; v0.9: Operator overloading — impl Add for Point
+;; v0.9: Operator overloading — impl add for Point
 ;; (Associated type Output handled by codegen — maps to Rust's type Output)
-Add [Point [
+add [Point [
   add(:@Self @Rhs Point) Point [
     ^Point(X([@Self.X + @Rhs.X]) Y([@Self.Y + @Rhs.Y]))
   ]

@@ -1,4 +1,4 @@
-;; Aski v0.8 — syntax highlighting queries
+;; Aski v0.9 — syntax highlighting queries
 ;; Modeled after tree-sitter-rust's highlights.scm for deep highlighting.
 
 ;; =============================================================
@@ -137,11 +137,10 @@
 (generic_type (type_identifier) @type)
 (borrow_type ":" @punctuation.special)
 
-;; Trait bound type: {@Display}
+;; Trait bound type: {display}
 (trait_bound_type "{" @punctuation.bracket)
 (trait_bound_type "}" @punctuation.bracket)
-(trait_bound "@" @punctuation.special)
-(trait_bound (type_identifier) @type)
+(trait_bound (identifier) @type.interface)
 (trait_bound "&" @punctuation.special)
 
 ;; =============================================================
@@ -171,19 +170,19 @@
   (#match? @property "^[A-Z]"))
 
 ;; =============================================================
-;; Trait declarations
+;; Trait declarations — trait names are camelCase verbs
 ;; =============================================================
 
-(trait_decl name: (type_identifier) @type.interface)
+(trait_decl name: (identifier) @type.interface)
 
-;; Supertraits (type_identifiers inside trait_decl before trait_body)
-(trait_decl (type_identifier) @type.interface)
+;; Supertraits (identifiers inside trait_decl before trait_body)
+(trait_decl (identifier) @type.interface)
 
 ;; =============================================================
 ;; Trait impl
 ;; =============================================================
 
-(trait_impl trait_name: (type_identifier) @type.interface)
+(trait_impl trait_name: (identifier) @type.interface)
 (trait_impl for_type: (type_identifier) @type)
 
 ;; =============================================================
@@ -230,7 +229,7 @@
 ;; =============================================================
 
 (return_expr "^" @keyword.return)
-(yield_expr ">" @keyword.yield)
+(yield_expr "#" @keyword.yield)
 
 ;; =============================================================
 ;; Match / dispatch delimiters
@@ -278,13 +277,7 @@
 ;; Error propagation
 (error_propagation_expr "?" @punctuation.special)
 
-;; =============================================================
-;; Contracts
-;; =============================================================
-
-(contract "#" @attribute)
-(contract "(" @attribute)
-(contract ")" @attribute)
+;; Contracts removed — # is now yield
 
 ;; =============================================================
 ;; Pub
@@ -326,9 +319,7 @@
 (trait_body "]" @punctuation.bracket)
 (inline_eval "[" @punctuation.bracket)
 (inline_eval "]" @punctuation.bracket)
-(closure "[" @punctuation.bracket)
-(closure "]" @punctuation.bracket)
-(closure "|" @punctuation.delimiter)
+;; closure removed — no closures in aski (section 19)
 (paren_expr "(" @punctuation.bracket)
 (paren_expr ")" @punctuation.bracket)
 (collection_construction "[" @punctuation.bracket)

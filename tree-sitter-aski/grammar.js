@@ -1,8 +1,8 @@
 /// <reference types="tree-sitter-cli/dsl" />
 // @ts-check
 
-// Aski v0.8 — tree-sitter grammar
-// Authoritative spec: encoder/design/v0.8/syntax.aski
+// Aski v0.9 — tree-sitter grammar
+// Authoritative spec: encoder/design/v0.9/syntax.aski
 
 const PREC = {
   RETURN:      1,
@@ -34,11 +34,8 @@ module.exports = grammar({
     [$.binding_decl, $._primary_expr],
     [$.sub_type_new, $.binding_decl, $._primary_expr],
     [$.binding_init, $._primary_expr],
-    [$._primary_expr, $.closure],
-    [$.binding_decl, $._primary_expr, $.closure],
     [$.param],
     [$.associated_type],
-    [$.closure, $.loop_expr],
     [$.match_arm_pattern, $._primary_expr],
     [$.trait_method_sig, $.trait_method_default],
     [$.impl_member],
@@ -47,17 +44,17 @@ module.exports = grammar({
     [$.sub_type_decl, $._primary_expr],
     [$.sub_type_new, $.same_type_new],
     [$.sub_type_new, $._primary_expr],
-    [$.sub_type_new, $.binding_decl, $._primary_expr, $.closure],
+    [$.sub_type_new, $.binding_decl, $._primary_expr],
     [$.same_type_new, $.binding_init, $._primary_expr],
     [$.same_type_new, $.binding_init],
     [$.mutable_borrow_ref, $.mutable_new],
     [$.mutable_borrow_ref, $.mutable_set],
-    [$.sub_type_decl, $._primary_expr, $.closure],
+    [$.sub_type_decl, $._primary_expr],
     [$.commit_arm],
     [$.backtrack_arm],
     [$._arm_pattern, $._primary_expr],
-    [$._arm_pattern, $.sub_type_decl, $._primary_expr, $.closure],
-    [$._arm_pattern, $.sub_type_new, $.binding_decl, $._primary_expr, $.closure],
+    [$._arm_pattern, $.sub_type_decl, $._primary_expr],
+    [$._arm_pattern, $.sub_type_new, $.binding_decl, $._primary_expr],
   ],
 
   rules: {
@@ -179,7 +176,7 @@ module.exports = grammar({
       $.self_type,
       $.borrow_type,
       $.trait_bound_type,
-      $.trait_bound,  // @Display, @Display&Classify as type parameters
+      $.trait_bound,  // display, display&classify as type parameters
       // closure_type intentionally omitted — causes ambiguity with [] bodies
       // Closure types in signatures are parsed as inline_eval/closure instead
     ),
@@ -198,11 +195,10 @@ module.exports = grammar({
     // {@Trait} or {@Trait&Other}
     trait_bound_type: $ => seq('{', $.trait_bound, '}'),
 
-    // @Trait or @Trait&Other
+    // trait or trait&other — trait names are camelCase verbs, no @ prefix
     trait_bound: $ => seq(
-      '@',
-      $.type_identifier,
-      repeat(seq('&', $.type_identifier)),
+      $.identifier,
+      repeat(seq('&', $.identifier)),
     ),
 
     // [inputs | ReturnType] — closure type signature
@@ -241,11 +237,8 @@ module.exports = grammar({
       seq($.mutable_borrow_ref, optional($._type)),
     ),
 
-    // =========================================================
-    // Contract: #(condition)
-    // =========================================================
-
-    contract: $ => seq('#', '(', $._expr, ')'),
+    // Contracts removed — they are a bad type system.
+    // # is now yield (partial return, generators).
 
     // =========================================================
     // Domain: Name (Variant1 Variant2 ...)
@@ -304,9 +297,7 @@ module.exports = grammar({
           optional($.generic_params),
           $.param_list,
           optional(field('return_type', $._type)),
-          repeat($.contract),
           $.function_body,
-          repeat($.contract),
         ),
         // Const generic: !Name{T U} { ___ }
         seq($.generic_params, '{', $.stub, '}'),
@@ -492,7 +483,6 @@ module.exports = grammar({
       $.error_propagation_expr,
       $.struct_construction,
       $.function_call_expr,
-      $.closure,
       $.inline_eval,
       $.match_expr,
       $.range_expr,
@@ -651,17 +641,9 @@ module.exports = grammar({
 
     inline_eval: $ => seq('[', repeat1($._statement), ']'),
 
-    // =========================================================
-    // Closure: [params | body]
-    // =========================================================
-
-    closure: $ => seq(
-      '[',
-      repeat(choice($.instance_ref, $.type_identifier)),
-      '|',
-      repeat($._statement),
-      ']',
-    ),
+    // No closures — no free functions means no anonymous functions.
+    // Collection methods infer element binding from type.
+    // Matching bodies (| |) replace closures for complex dispatch.
 
     // =========================================================
     // Match: (| targets (Pattern) result ... |)
@@ -757,13 +739,14 @@ module.exports = grammar({
     )),
 
     // =========================================================
-    // Trait declaration: TraitName (supertraits? [methods])
+    // Trait declaration: traitName (supertraits? [methods])
+    // Trait names are camelCase — they are verbs (behavior).
     // =========================================================
 
     trait_decl: $ => prec.dynamic(2, seq(
-      field('name', $.type_identifier),
+      field('name', $.identifier),
       '(',
-      repeat($.type_identifier),  // supertraits
+      repeat($.identifier),  // supertraits (also camelCase traits)
       $.trait_body,
       ')',
     )),
@@ -803,11 +786,11 @@ module.exports = grammar({
     ),
 
     // =========================================================
-    // Trait impl: TraitName [Type [methods]]
+    // Trait impl: traitName [Type [methods]]
     // =========================================================
 
     trait_impl: $ => prec.dynamic(1, seq(
-      field('trait_name', $.type_identifier),
+      field('trait_name', $.identifier),
       '[',
       field('for_type', choice($.type_identifier, $.generic_type, $.trait_bound_type)),
       '[',
@@ -844,9 +827,7 @@ module.exports = grammar({
       field('name', $.identifier),
       $.param_list,
       optional(field('return_type', $._type)),
-      repeat($.contract),
       $._method_body,
-      repeat($.contract),
     ),
 
     // =========================================================
@@ -900,7 +881,7 @@ module.exports = grammar({
     refinement_type: $ => prec.dynamic(-1, seq(
       field('name', $.type_identifier),
       field('base', $._type),
-      repeat1($.contract),
+      // Refinement constraint syntax TBD — contracts removed
     )),
 
     // =========================================================

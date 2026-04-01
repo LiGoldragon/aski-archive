@@ -102,7 +102,16 @@ pub(crate) fn type_ref() -> impl Parser<Token, TypeRef, Error = Simple<Token>> +
     choice((self_type, parameterized, named))
 }
 
-/// Parameter parser for v0.6.
+/// Type reference parser for struct fields — supports `:Type` borrowed types.
+pub(crate) fn field_type_ref() -> impl Parser<Token, TypeRef, Error = Simple<Token>> + Clone {
+    let borrowed = tok(Token::Colon)
+        .ignore_then(type_ref())
+        .map(|inner| TypeRef::Borrowed(Box::new(inner)));
+
+    choice((borrowed, type_ref()))
+}
+
+/// Parameter parser.
 /// `:@Self` — borrow self
 /// `~@Self` — mut borrow self
 /// `:@Type` — borrow type
@@ -146,6 +155,11 @@ pub(crate) fn param() -> impl Parser<Token, Param, Error = Simple<Token>> + Clon
             }
         });
 
+    // `@Self` — owned/consumed self (move semantics, no borrow prefix)
+    let owned_self = tok(Token::At)
+        .ignore_then(filter(|t: &Token| *t == Token::PascalIdent("Self".into())))
+        .map(|_| Param::OwnedSelf);
+
     // `@Name Type` — named param: @Other Point
     let named_param = tok(Token::At)
         .ignore_then(pascal())
@@ -162,6 +176,7 @@ pub(crate) fn param() -> impl Parser<Token, Param, Error = Simple<Token>> + Clon
         mut_borrow_self,
         borrow_type,
         mut_borrow_type,
+        owned_self,
         named_param,
         owned_param,
     ))

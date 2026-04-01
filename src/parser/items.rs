@@ -60,7 +60,7 @@ pub(crate) fn method_def() -> impl Parser<Token, MethodDef, Error = Simple<Token
 /// Parse a single variant inside a domain declaration.
 pub(crate) fn variant_parser() -> impl Parser<Token, Variant, Error = Simple<Token>> + Clone {
     let field = pascal()
-        .then(type_ref())
+        .then(field_type_ref())
         .map_with_span(|(name, tr), span| Field {
             name,
             type_ref: tr,
@@ -166,7 +166,7 @@ pub(crate) fn domain_decl() -> impl Parser<Token, Item, Error = Simple<Token>> +
 /// Struct declaration: `Name { Field Type ... }`
 pub(crate) fn struct_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
     let field = pascal()
-        .then(type_ref())
+        .then(field_type_ref())
         .map_with_span(|(name, tr), span| Field {
             name,
             type_ref: tr,
@@ -191,7 +191,9 @@ pub(crate) fn struct_decl() -> impl Parser<Token, Item, Error = Simple<Token>> +
         })
 }
 
-/// Trait declaration: `Name ([method signatures])`
+/// Trait declaration: `name (supertrait1 supertrait2 [method signatures])`
+/// Trait names are camelCase — they are verbs (behavior).
+/// Supertraits are camelCase identifiers before the methods block.
 pub(crate) fn trait_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
     let methods_block = skip_newlines()
         .ignore_then(method_sig())
@@ -200,16 +202,21 @@ pub(crate) fn trait_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + 
         .then_ignore(skip_newlines())
         .delimited_by(tok(Token::LBracket), tok(Token::RBracket));
 
-    pascal()
+    camel()
         .then(
             skip_newlines()
-                .ignore_then(methods_block)
+                .ignore_then(
+                    // Optional supertraits before the methods block
+                    camel().repeated()
+                )
+                .then(skip_newlines().ignore_then(methods_block))
                 .then_ignore(skip_newlines())
                 .delimited_by(tok(Token::LParen), tok(Token::RParen)),
         )
-        .map_with_span(|(name, methods), span| {
+        .map_with_span(|(name, (supertraits, methods)), span| {
             Item::Trait(TraitDecl {
                 name,
+                supertraits,
                 methods,
                 span,
             })
@@ -255,8 +262,8 @@ pub(crate) fn impl_block() -> impl Parser<Token, Item, Error = Simple<Token>> + 
             }
         });
 
-    // Trait impl: Name [TypeImpl TypeImpl ...]
-    let trait_impl = pascal()
+    // Trait impl: traitName [TypeImpl TypeImpl ...]
+    let trait_impl = camel()
         .then(
             skip_newlines()
                 .ignore_then(type_impl)
@@ -318,6 +325,16 @@ pub(crate) fn main_decl() -> impl Parser<Token, Item, Error = Simple<Token>> + C
         })
 }
 
+/// Type alias: `ChartResult Result{NatalChart ChartError}`
+/// PascalCase name followed by a type reference, no delimiters.
+pub(crate) fn type_alias() -> impl Parser<Token, Item, Error = Simple<Token>> + Clone {
+    pascal()
+        .then(type_ref())
+        .map_with_span(|(name, target), span| {
+            Item::TypeAlias(TypeAliasDecl { name, target, span })
+        })
+}
+
 /// Top-level item parser.
 pub(crate) fn item() -> impl Parser<Token, Spanned<Item>, Error = Simple<Token>> {
     choice((
@@ -328,6 +345,8 @@ pub(crate) fn item() -> impl Parser<Token, Spanned<Item>, Error = Simple<Token>>
         struct_decl(),
         trait_decl(),
         impl_block(),
+        // Type alias last — it's PascalCase PascalCase which overlaps with many things
+        type_alias(),
     ))
     .map_with_span(|item, span| Spanned::new(item, span))
 }

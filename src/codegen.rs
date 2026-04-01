@@ -1,13 +1,23 @@
-//! Rust code generation from aski v0.8.
+//! Rust code generation from aski v0.9.
 //!
 //! Primary path: source -> parse -> AST -> insert into CozoDB -> query CozoDB -> generate Rust
 //! No free functions — all behavior is methods on types.
+//! Trait names are camelCase in aski, PascalCase in Rust — codegen converts.
 
 use std::collections::HashMap;
 
 use cozo::DbInstance;
 
 use crate::db;
+
+/// Convert a camelCase aski trait name to PascalCase Rust trait name.
+fn aski_trait_to_rust(name: &str) -> String {
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().to_string() + chars.as_str(),
+        None => String::new(),
+    }
+}
 
 /// Controls what derives and features the generated Rust includes.
 #[derive(Clone, Debug)]
@@ -58,14 +68,15 @@ pub fn generate_rust_from_db_with_config(db: &DbInstance, config: &CodegenConfig
     let nodes = db::query_all_top_level_nodes(db)?;
 
     // Check for operator trait impls and add imports
-    let operator_traits = ["Add", "Sub", "Mul", "Div", "Rem", "Neg", "Not",
-                           "BitAnd", "BitOr", "BitXor", "Shl", "Shr",
-                           "AddAssign", "SubAssign", "MulAssign", "DivAssign",
-                           "Index", "IndexMut"];
-    let mut needed_imports: Vec<&str> = Vec::new();
+    // Trait names are camelCase in aski — map to PascalCase for Rust std::ops
+    let operator_traits = ["add", "sub", "mul", "div", "rem", "neg", "not",
+                           "bitAnd", "bitOr", "bitXor", "shl", "shr",
+                           "addAssign", "subAssign", "mulAssign", "divAssign",
+                           "index", "indexMut"];
+    let mut needed_imports: Vec<String> = Vec::new();
     for (_id, kind, name) in &nodes {
         if kind == "impl" && operator_traits.contains(&name.as_str()) {
-            needed_imports.push(name);
+            needed_imports.push(aski_trait_to_rust(name));
         }
     }
     if !needed_imports.is_empty() {
@@ -298,7 +309,8 @@ fn gen_trait_from_db(
     node_id: i64,
     name: &str,
 ) -> Result<(), String> {
-    out.push_str(&format!("pub trait {name} {{\n"));
+    let rust_name = aski_trait_to_rust(name);
+    out.push_str(&format!("pub trait {rust_name} {{\n"));
 
     let methods = db::query_child_nodes(db, node_id)?;
     for (method_id, _kind, method_name) in &methods {
@@ -327,11 +339,13 @@ fn gen_trait_impl_from_db(
 ) -> Result<(), String> {
     let impl_bodies = db::query_child_nodes(db, node_id)?;
 
-    let operator_traits_with_output = ["Add", "Sub", "Mul", "Div", "Rem"];
-    let operator_traits_move_self = ["Add", "Sub", "Mul", "Div", "Rem", "Neg", "Not"];
+    // Trait names are camelCase in aski — convert to PascalCase for Rust
+    let operator_traits_with_output = ["add", "sub", "mul", "div", "rem"];
+    let operator_traits_move_self = ["add", "sub", "mul", "div", "rem", "neg", "not"];
+    let rust_trait_name = aski_trait_to_rust(trait_name);
 
     for (impl_body_id, _kind, type_name) in &impl_bodies {
-        out.push_str(&format!("impl {trait_name} for {type_name} {{\n"));
+        out.push_str(&format!("impl {rust_trait_name} for {type_name} {{\n"));
 
         // For operator traits with Output: infer from method return type
         if operator_traits_with_output.contains(&trait_name) {
@@ -396,7 +410,7 @@ fn gen_operator_method_from_db(
     let mut parts = Vec::new();
     for (kind, name, type_ref) in &params {
         match kind.as_str() {
-            "borrow_self" | "mut_borrow_self" => parts.push("self".to_string()),
+            "borrow_self" | "mut_borrow_self" | "owned_self" => parts.push("self".to_string()),
             "owned" | "borrow" => {
                 let t = type_ref.as_deref().unwrap_or("()");
                 let var = to_snake_case(t);
@@ -505,6 +519,7 @@ fn gen_trait_method_params(params: &[(String, Option<String>, Option<String>)]) 
         match kind.as_str() {
             "borrow_self" => parts.push("&self".to_string()),
             "mut_borrow_self" => parts.push("&mut self".to_string()),
+            "owned_self" => parts.push("self".to_string()),
             "owned" => {
                 let t = type_ref.as_deref().unwrap_or("()");
                 let var = to_snake_case(t);
@@ -529,6 +544,7 @@ fn gen_method_impl_params(params: &[(String, Option<String>, Option<String>)]) -
         match kind.as_str() {
             "borrow_self" => parts.push("&self".to_string()),
             "mut_borrow_self" => parts.push("&mut self".to_string()),
+            "owned_self" => parts.push("self".to_string()),
             "owned" => {
                 let t = type_ref.as_deref().unwrap_or("()");
                 let var = to_snake_case(t);
@@ -556,7 +572,7 @@ fn build_method_param_bindings(params: &[(String, Option<String>, Option<String>
     let mut map = HashMap::new();
     for (kind, name, type_ref) in params {
         match kind.as_str() {
-            "borrow_self" | "mut_borrow_self" => {
+            "borrow_self" | "mut_borrow_self" | "owned_self" => {
                 map.insert("Self".to_string(), "self".to_string());
             }
             "owned" => {
@@ -682,26 +698,61 @@ fn gen_body_from_db(
 fn gen_matching_body_from_db(
     out: &mut String,
     db: &DbInstance,
-    method_id: i64,
+    _method_id: i64,
     ctx: &ExprCtx,
     arms: &[(i64, Vec<String>, Option<i64>)],
 ) -> Result<(), String> {
     let indent = "    ".repeat(ctx.indent);
     let arm_indent = "    ".repeat(ctx.indent + 1);
 
-    // The match target is `self` for single-param matching methods
-    // For multi-param, we'd need to match on a tuple — for now, match on self
-    out.push_str(&format!("{indent}match self {{\n"));
+    // Determine if multi-value matching by checking pattern count on first arm
+    let is_multi = arms.first().map(|(_, pats, _)| pats.len() > 1).unwrap_or(false);
 
-    for (_ordinal, patterns, body_expr_id) in arms {
-        if let Some(pat_str) = patterns.first() {
-            let pat = emit_pattern_from_db(pat_str, ctx);
+    if is_multi {
+        // Multi-value matching: build param names from the method's non-self params
+        // The param names are snake_cased in gen_method_impl_params, we need them here
+        // For now, collect from the arm pattern count and use positional references
+        let param_count = arms.first().map(|(_, pats, _)| pats.len()).unwrap_or(1);
+
+        // First param is always self. Additional params come from the method signature.
+        // We need to build a tuple match target.
+        // The params are available in ctx.bindings — look for non-Self entries.
+        let mut match_targets = vec!["self".to_string()];
+        // Collect non-self param names from bindings
+        let mut extra_params: Vec<String> = ctx.bindings.iter()
+            .filter(|(k, _)| *k != "Self")
+            .map(|(_, v)| v.clone())
+            .collect();
+        extra_params.sort(); // deterministic order
+        match_targets.extend(extra_params.iter().take(param_count - 1).cloned());
+
+        out.push_str(&format!("{indent}match ({}) {{\n", match_targets.join(", ")));
+
+        for (_ordinal, patterns, body_expr_id) in arms {
+            let tuple_pats: Vec<String> = patterns.iter()
+                .map(|p| emit_pattern_from_db(p, ctx))
+                .collect();
             let body = if let Some(bid) = body_expr_id {
                 emit_expr_from_db(db, *bid, ctx)?
             } else {
                 "todo!()".to_string()
             };
-            out.push_str(&format!("{arm_indent}{pat} => {body},\n"));
+            out.push_str(&format!("{arm_indent}({}) => {body},\n", tuple_pats.join(", ")));
+        }
+    } else {
+        // Single-value matching: match on self
+        out.push_str(&format!("{indent}match self {{\n"));
+
+        for (_ordinal, patterns, body_expr_id) in arms {
+            if let Some(pat_str) = patterns.first() {
+                let pat = emit_pattern_from_db(pat_str, ctx);
+                let body = if let Some(bid) = body_expr_id {
+                    emit_expr_from_db(db, *bid, ctx)?
+                } else {
+                    "todo!()".to_string()
+                };
+                out.push_str(&format!("{arm_indent}{pat} => {body},\n"));
+            }
         }
     }
 
@@ -1305,6 +1356,11 @@ fn is_known_method(name: &str, db: &DbInstance) -> bool {
 
 /// Convert an aski type reference string to a Rust type string.
 fn aski_type_to_rust(aski: &str) -> String {
+    // Borrowed type: &Type → &RustType
+    if let Some(inner) = aski.strip_prefix('&') {
+        return format!("&{}", aski_type_to_rust(inner));
+    }
+
     if let Some(idx) = aski.find('(') {
         let name = &aski[..idx];
         let params = &aski[idx + 1..aski.len() - 1];
@@ -1475,7 +1531,7 @@ mod tests {
     #[test]
     fn codegen_operator_trait_impl() {
         let db = create_db().unwrap();
-        let src = "Point { X F64 Y F64 }\nAdd [Point [\n  add(:@Self @Rhs Point) Point [\n    ^Point(X([@Self.X + @Rhs.X]) Y([@Self.Y + @Rhs.Y]))\n  ]\n]]";
+        let src = "Point { X F64 Y F64 }\nadd [Point [\n  add(:@Self @Rhs Point) Point [\n    ^Point(X([@Self.X + @Rhs.X]) Y([@Self.Y + @Rhs.Y]))\n  ]\n]]";
         let items = parse_source(src).unwrap();
         insert_ast(&db, &items).unwrap();
 
