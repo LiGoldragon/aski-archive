@@ -1010,6 +1010,25 @@ pub fn validate_return_type_scope(db: &DbInstance) -> Result<Vec<(String, String
     Ok(violations)
 }
 
+/// Validate that no struct-domain has String fields.
+/// Strings are boundary-only (StdOut, StdIn, FFI) — not interior data.
+/// Returns (struct_name, field_name) violations.
+pub fn validate_no_string_fields(db: &DbInstance) -> Result<Vec<(String, String)>, String> {
+    let script = r#"
+        ?[struct_name, field_name] :=
+            *node{id, kind: 'struct', name: struct_name},
+            *field{struct_id: id, name: field_name, type_ref: 'String'}
+    "#;
+    let result = run_query(db, script).map_err(|e| format!("validate no strings: {e}"))?;
+    let mut violations = Vec::new();
+    for row in result.rows {
+        let struct_name = row[0].get_str().unwrap_or("").to_string();
+        let field_name = row[1].get_str().unwrap_or("").to_string();
+        violations.push((struct_name, field_name));
+    }
+    Ok(violations)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1101,5 +1120,29 @@ mod tests {
         assert_eq!(violations.len(), 1);
         assert_eq!(violations[0].0, "doWork");
         assert_eq!(violations[0].1, "Inner");
+    }
+
+    #[test]
+    fn validate_no_string_fields_passes_for_domain_types() {
+        let db = create_db().unwrap();
+        let src = "Point { X F64 Y F64 }\nSign (Aries Taurus)";
+        let items = parse_source(src).unwrap();
+        insert_ast(&db, &items).unwrap();
+
+        let violations = validate_no_string_fields(&db).unwrap();
+        assert!(violations.is_empty());
+    }
+
+    #[test]
+    fn validate_string_field_rejected() {
+        let db = create_db().unwrap();
+        let src = "BadStruct { Name String Value F64 }";
+        let items = parse_source(src).unwrap();
+        insert_ast(&db, &items).unwrap();
+
+        let violations = validate_no_string_fields(&db).unwrap();
+        assert_eq!(violations.len(), 1);
+        assert_eq!(violations[0].0, "BadStruct");
+        assert_eq!(violations[0].1, "Name");
     }
 }
