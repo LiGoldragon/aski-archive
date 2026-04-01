@@ -68,6 +68,9 @@ pub enum Token {
     #[token(">")]
     Yield,
 
+    #[token("<")]
+    Lt,
+
     #[token("&")]
     Ampersand,
 
@@ -186,6 +189,7 @@ impl std::fmt::Display for Token {
             Token::Dollar => write!(f, "$"),
             Token::Caret => write!(f, "^"),
             Token::Yield => write!(f, ">"),
+            Token::Lt => write!(f, "<"),
             Token::Ampersand => write!(f, "&"),
             Token::Tilde => write!(f, "~"),
             Token::Question => write!(f, "?"),

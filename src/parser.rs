@@ -63,6 +63,37 @@ fn type_ref() -> impl Parser<Token, TypeRef, Error = Simple<Token>> + Clone {
     let self_type = filter(|t: &Token| *t == Token::PascalIdent("Self".into()))
         .map(|_| TypeRef::SelfType);
 
+    // Parameterized type: Name{T U ...} — no space before {
+    let parameterized = pascal()
+        .then(
+            recursive(|tr| {
+                let inner_self = filter(|t: &Token| *t == Token::PascalIdent("Self".into()))
+                    .map(|_| TypeRef::SelfType);
+                let inner_param = pascal()
+                    .then(
+                        tr.clone()
+                            .repeated()
+                            .at_least(1)
+                            .delimited_by(tok(Token::LBrace), tok(Token::RBrace))
+                            .or_not()
+                    )
+                    .map(|(name, params)| {
+                        if let Some(ps) = params {
+                            TypeRef::Parameterized(name, ps)
+                        } else if name == "Self" {
+                            TypeRef::SelfType
+                        } else {
+                            TypeRef::Named(name)
+                        }
+                    });
+                choice((inner_self, inner_param))
+            })
+            .repeated()
+            .at_least(1)
+            .delimited_by(tok(Token::LBrace), tok(Token::RBrace))
+        )
+        .map(|(name, params)| TypeRef::Parameterized(name, params));
+
     let named = pascal().map(|name| {
         if name == "Self" {
             TypeRef::SelfType
@@ -71,7 +102,7 @@ fn type_ref() -> impl Parser<Token, TypeRef, Error = Simple<Token>> + Clone {
         }
     });
 
-    choice((self_type, named))
+    choice((self_type, parameterized, named))
 }
 
 /// Parameter parser for v0.6.
@@ -410,6 +441,7 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
             tok(Token::Lte).to(BinOp::Lte),
             tok(Token::DoubleEq).to(BinOp::Eq),
             tok(Token::Yield).to(BinOp::Gt),
+            tok(Token::Lt).to(BinOp::Lt),
         ));
 
         let cmp_expr = add_expr
@@ -1379,6 +1411,22 @@ mod tests {
                 other => panic!("expected Block, got {:?}", other),
             },
             other => panic!("expected Main, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parse_parameterized_struct_field() {
+        let src = "ParseState { Tokens Vec{Token} Position U32 }";
+        let items = parse_source(src).unwrap();
+        match &items[0].node {
+            Item::Struct(s) => {
+                assert_eq!(s.name, "ParseState");
+                assert_eq!(s.fields.len(), 2);
+                assert_eq!(s.fields[0].name, "Tokens");
+                assert!(matches!(&s.fields[0].type_ref, TypeRef::Parameterized(n, _) if n == "Vec"));
+                assert_eq!(s.fields[1].name, "Position");
+            }
+            other => panic!("expected Struct, got {:?}", other),
         }
     }
 }
