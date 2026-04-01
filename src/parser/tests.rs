@@ -572,3 +572,70 @@ fn parse_type_alias() {
         other => panic!("expected TypeAlias, got {:?}", other),
     }
 }
+
+#[test]
+fn parse_chart_aski_multi_module() {
+    let chart_src = std::fs::read_to_string(
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../astro-aski/aski/chart.aski")
+    );
+    if let Ok(src) = chart_src {
+        let sf = crate::parser::parse_source_file(&src).unwrap();
+        eprintln!("Header: {:?}", sf.header.as_ref().map(|h| &h.name));
+        eprintln!("Items: {}", sf.items.len());
+        for item in &sf.items {
+            eprintln!("  {:?}", std::mem::discriminant(&item.node));
+        }
+        assert!(sf.header.is_some(), "should have module header");
+        assert!(sf.items.len() >= 10, "should have at least 10 items, got {}", sf.items.len());
+    }
+}
+
+#[test]
+fn parse_module_header() {
+    let src = "(Chart Sign Planet computeChart)\n[Core (ParseState Token)]\n\nSign (Aries Taurus)";
+    let sf = crate::parser::parse_source_file(src).unwrap();
+    let header = sf.header.unwrap();
+    assert_eq!(header.name, "Chart");
+    assert_eq!(header.exports, vec!["Sign", "Planet", "computeChart"]);
+    assert_eq!(header.imports.len(), 1);
+    assert_eq!(header.imports[0].module, "Core");
+    match &header.imports[0].items {
+        crate::ast::ImportItems::Named(items) => {
+            assert_eq!(items, &vec!["ParseState", "Token"]);
+        }
+        _ => panic!("expected Named imports"),
+    }
+    assert_eq!(sf.items.len(), 1); // Sign domain
+}
+
+#[test]
+fn parse_headerless_file() {
+    let src = "Element (Fire Earth Air Water)";
+    let sf = crate::parser::parse_source_file(src).unwrap();
+    assert!(sf.header.is_none());
+    assert_eq!(sf.items.len(), 1);
+}
+
+#[test]
+fn parse_destructure_arm() {
+    use crate::ast::*;
+    // Destructure arm uses PascalCase token variant names
+    let src = "Tokens [\n  parse(:@Self) Option{Pair{Token Tokens}} (|\n    {PascalIdent LParen @Variants RParen | @Rest}  @Rest\n  |)\n]";
+    let items = parse_source(src).unwrap();
+    match &items[0].node {
+        Item::InherentImpl(ii) => {
+            assert_eq!(ii.methods.len(), 1);
+            match &ii.methods[0].body {
+                Body::MatchBody(arms) => {
+                    assert_eq!(arms.len(), 1);
+                    assert!(matches!(arms[0].kind, ArmKind::Destructure));
+                    let (elements, rest) = arms[0].destructure.as_ref().unwrap();
+                    assert_eq!(elements.len(), 4); // PascalIdent LParen @Variants RParen
+                    assert_eq!(rest, "Rest");
+                }
+                other => panic!("expected MatchBody, got {:?}", other),
+            }
+        }
+        other => panic!("expected InherentImpl, got {:?}", other),
+    }
+}

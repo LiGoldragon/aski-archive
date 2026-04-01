@@ -95,7 +95,7 @@ pub fn init_schema(db: &DbInstance) -> Result<(), String> {
 
 /// Counter for generating unique node IDs.
 pub struct IdGen {
-    next: i64,
+    pub next: i64,
 }
 
 impl IdGen {
@@ -139,6 +139,20 @@ pub fn insert_ast(
         insert_item(db, &mut ids, &item.node, None)?;
     }
     Ok(())
+}
+
+/// Insert AST items with an ID offset to avoid collisions in multi-file compilation.
+/// Returns the number of IDs used.
+pub fn insert_ast_with_offset(
+    db: &DbInstance,
+    items: &[Spanned<Item>],
+    offset: i64,
+) -> Result<i64, String> {
+    let mut ids = IdGen { next: offset + 1 };
+    for item in items {
+        insert_item(db, &mut ids, &item.node, None)?;
+    }
+    Ok(ids.next - offset - 1)
 }
 
 fn insert_item(
@@ -499,6 +513,7 @@ fn insert_body(
                 let kind_str = match arm.kind {
                     ArmKind::Commit => "commit",
                     ArmKind::Backtrack => "backtrack",
+                    ArmKind::Destructure => "destructure",
                 };
                 let script = format!(
                     "?[match_id, ordinal, patterns, body_expr_id] <- [[{}, {}, {}, {}]]\n:put match_arm {{match_id, ordinal => patterns, body_expr_id}}",

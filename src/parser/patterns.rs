@@ -65,58 +65,70 @@ pub(crate) fn match_pattern() -> impl Parser<Token, Pattern, Error = Simple<Toke
     })
 }
 
-/// A single match method arm: commit `(patterns) result {guard?}`
-/// or backtrack `[patterns] result {guard?}`
+/// A single match method arm: commit `(patterns) result`,
+/// backtrack `[patterns] result`, or destructure `{pattern | @Rest} result`.
 pub(crate) fn match_method_arm() -> impl Parser<Token, MatchMethodArm, Error = Simple<Token>> + Clone {
     let patterns = match_pattern()
         .separated_by(skip_newlines())
         .at_least(1);
 
-    // Commit arm: (patterns) result {guard?}
+    // Commit arm: (patterns) result — no guards
     let commit_arm = patterns.clone()
         .delimited_by(tok(Token::LParen), tok(Token::RParen))
         .then(skip_newlines().ignore_then(expr_parser()))
-        .then(
-            skip_newlines()
-                .ignore_then(
-                    expr_parser()
-                        .delimited_by(tok(Token::LBrace), tok(Token::RBrace))
-                )
-                .or_not()
-        )
-        .map_with_span(|((pats, body_expr), guard), span| {
+        .map_with_span(|(pats, body_expr), span| {
             MatchMethodArm {
                 kind: ArmKind::Commit,
                 patterns: pats,
                 body: vec![body_expr],
-                guard: guard.map(|g| Box::new(g)),
+                destructure: None,
                 span,
             }
         });
 
-    // Backtrack arm: [patterns] result {guard?}
+    // Backtrack arm: [patterns] result — no guards
     let backtrack_arm = patterns
         .delimited_by(tok(Token::LBracket), tok(Token::RBracket))
         .then(skip_newlines().ignore_then(expr_parser()))
-        .then(
-            skip_newlines()
-                .ignore_then(
-                    expr_parser()
-                        .delimited_by(tok(Token::LBrace), tok(Token::RBrace))
-                )
-                .or_not()
-        )
-        .map_with_span(|((pats, body_expr), guard), span| {
+        .map_with_span(|(pats, body_expr), span| {
             MatchMethodArm {
                 kind: ArmKind::Backtrack,
                 patterns: pats,
                 body: vec![body_expr],
-                guard: guard.map(|g| Box::new(g)),
+                destructure: None,
                 span,
             }
         });
 
-    skip_newlines().ignore_then(choice((commit_arm, backtrack_arm)))
+    // Destructure arm: {elements | @Rest} result
+    // Elements are PascalCase tokens or @Name bindings, separated by spaces
+    // | @Rest is mandatory
+    let destr_element = choice((
+        tok(Token::At).ignore_then(pascal()).map(DestructureElement::Binding),
+        tok(Token::Underscore).map(|_| DestructureElement::Wildcard),
+        pascal().map(DestructureElement::ExactToken),
+    ));
+
+    let destructure_arm = destr_element
+        .separated_by(skip_newlines())
+        .at_least(1)
+        .then_ignore(skip_newlines())
+        .then_ignore(tok(Token::Pipe))
+        .then_ignore(skip_newlines())
+        .then(tok(Token::At).ignore_then(pascal()))
+        .delimited_by(tok(Token::LBrace), tok(Token::RBrace))
+        .then(skip_newlines().ignore_then(expr_parser()))
+        .map_with_span(|((elements, rest_name), body_expr), span| {
+            MatchMethodArm {
+                kind: ArmKind::Destructure,
+                patterns: vec![],
+                body: vec![body_expr],
+                destructure: Some((elements, rest_name)),
+                span,
+            }
+        });
+
+    skip_newlines().ignore_then(choice((commit_arm, backtrack_arm, destructure_arm)))
 }
 
 /// Matching body: `(| arm1 arm2 ... |)` — pattern dispatch

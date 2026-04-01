@@ -86,7 +86,20 @@ pub fn generate_rust_from_db_with_config(db: &DbInstance, config: &CodegenConfig
         out.push('\n');
     }
 
-    for (node_id, kind, name) in &nodes {
+    // Generate in dependency order: types first, then impls, then main
+    let kind_order = |kind: &str| -> u8 {
+        match kind {
+            "domain" | "struct" | "const" => 0,  // type definitions first
+            "trait" => 1,                         // trait declarations
+            "impl" | "inherent_impl" => 2,        // implementations
+            "main" => 3,                          // entry point last
+            _ => 4,
+        }
+    };
+    let mut sorted_nodes = nodes.clone();
+    sorted_nodes.sort_by_key(|(_, kind, _)| kind_order(kind.as_str()));
+
+    for (node_id, kind, name) in &sorted_nodes {
         match kind.as_str() {
             "domain" => gen_domain_from_db(&mut out, db, name, config, &needs_box)?,
             "struct" => gen_struct_from_db(&mut out, db, name, config, &needs_box)?,
@@ -523,7 +536,7 @@ fn gen_trait_method_params(params: &[(String, Option<String>, Option<String>)]) 
             "owned" => {
                 let t = type_ref.as_deref().unwrap_or("()");
                 let var = to_snake_case(t);
-                parts.push(format!("{}: &{}", var, t));
+                parts.push(format!("{}: &{}", var, aski_type_to_rust(t)));
             }
             "named" => {
                 let n = name.as_deref().unwrap_or("arg");
@@ -548,7 +561,7 @@ fn gen_method_impl_params(params: &[(String, Option<String>, Option<String>)]) -
             "owned" => {
                 let t = type_ref.as_deref().unwrap_or("()");
                 let var = to_snake_case(t);
-                parts.push(format!("{}: &{}", var, t));
+                parts.push(format!("{}: &{}", var, aski_type_to_rust(t)));
             }
             "named" => {
                 let n = name.as_deref().unwrap_or("arg");

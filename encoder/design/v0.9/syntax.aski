@@ -32,17 +32,19 @@
 ;;
 ;; Glyph   Planet    Quality      Usage
 ;; ()      Sol       Identity     Domain variants, struct construction (auto-Protocol),
-;;                                singleton calls, trait envelope, module exports
-;; []      Luna      Reflection   ALL bodies (function, method), iteration,
-;;                                inline eval, collection construction, break/continue
-;; {}      Saturn    Structure    Struct declaration, generic params+bounds, per-arm guards,
-;;                                options, const values, module body, mutation on types
-;; (||)    Match     Dispatch     Pattern matching, commit arms (), backtrack arms [],
-;;                                matching function bodies, domain composition
-;; [||]    Iteration Sequence     Declarative iteration — comprehension/map/filter.
-;;                                [| source (pattern) result {guard} |]
-;; {||}    TBD       (reserved)   Available for future use
-;; <>      FREE      (reserved)   Available for future use
+;;                                singleton calls, trait envelope, commit arms,
+;;                                file header: module identity + exports
+;; []      Luna      Reflection   ALL bodies (function, method),
+;;                                inline eval, collection construction,
+;;                                backtrack arms, file header: imports
+;; {}      Saturn    Structure    Struct declaration, generic params+bounds,
+;;                                const values, mutation on types, destructure arms,
+;;                                file header: compilation constraints
+;; (||)    Match     Dispatch     Pattern matching, matching function bodies,
+;;                                three arm types: () commit, [] backtrack, {} destructure
+;; [||]    FREE      (available)  Was comprehension — now freed
+;; {||}    FREE      (available)  Reserved
+;; <>      FREE      (available)  Reserved
 
 
 ;; =============================================================
@@ -58,7 +60,7 @@
 ;; $       Interpolation      Sugar for [@X.to_string] inside strings
 ;; ^       Return             Mandatory return prefix
 ;; #       Yield              Partial return (generators)
-;; >       Continue/compare   >[] continue, > comparison operator
+;; >       Greater-than       Comparison operator only
 ;; '       Lifetime/scope     Named lifetime prefix
 ;; ?       Error propagation  Postfix — propagates Err
 ;; !       Const              Compile-time fixity prefix
@@ -292,7 +294,7 @@ ChartInput [
 ;; =============================================================
 ;;
 ;; Types can be defined at two scopes:
-;;   MODULE SCOPE — top-level or inside a Module {} body
+;;   MODULE SCOPE — top-level in a file (file = module)
 ;;   BODY SCOPE — inside a method body []
 ;;
 ;; Body-scoped types are local to that method. They CANNOT appear in:
@@ -479,38 +481,39 @@ Planet [
 
 
 ;; =============================================================
-;; 14. COMMIT vs BACKTRACKING ARMS
+;; 14. COMMIT, BACKTRACK, and DESTRUCTURE ARMS
 ;; =============================================================
 ;;
 ;; The arm delimiter signals the mode:
 ;;
-;; (pattern) result     Commit — match and return (Shen's ->)
-;; [pattern] result     Backtrack — try this, fail = next arm (Shen's <-)
+;; (pattern) result              Commit — match and return (Shen's ->)
+;; [pattern] result              Backtrack — try, fail = next arm (Shen's <-)
+;; {pattern | @Rest} result      Destructure — split sequence, bind tail
 ;;
-;; Commit and backtracking arms mix freely in one function.
-;; Backtracking arms: if the result expression fails (returns error/fail),
-;; the arm is un-matched and the next arm is tried.
+;; All three mix freely in one matching body.
+;; Backtrack: if the result expression fails, next arm.
+;; Destructure: if the sequence doesn't match, next arm (backtracks).
+;; The delimiter shape tells you instantly what the arm does.
 
-;; Depth-first search with backtracking — method on State
+;; Depth-first search with backtracking
 State [
   depthFirst(:@Self @Goal Goal @Expand Expand) Bool (|
-    (_)   True                                    {@Self.isGoal}
-    [_]   @Self.expand.depthFirst(@Goal @Expand)
-    (_)   @Self.siblings.depthFirst(@Goal @Expand)
-    (_)   False
+    [_]   @Self.checkGoal                              ;; try: is this the goal?
+    [_]   @Self.expand.depthFirst(@Goal @Expand)       ;; try: go deeper
+    [_]   @Self.siblings.depthFirst(@Goal @Expand)     ;; try: go sideways
+    (_)   False                                        ;; commit: give up
   |)
 ]
 
 ;; Parser — all arms backtrack (try each parse, fall through on failure)
 Tokens [
-  item(:@Self) Item (|
+  item(:@Self) Option{Pair{Item Tokens}} (|
     [_] @Self.constDecl
     [_] @Self.mainDecl
     [_] @Self.domainDecl
     [_] @Self.structDecl
     [_] @Self.traitDecl
     [_] @Self.implBlock
-    [_] @Self.methodDecl
   |)
 ]
 
@@ -521,47 +524,62 @@ Tokens [
 ;;
 ;; | inside a pattern separates matched head elements from tail binding.
 ;; Like Shen's [X Y Z | Xs] — match prefix, bind rest.
+;;
+;; THREE ARM TYPES in a matching body (| |):
+;;
+;; (pattern)              Commit arm    — Sol, match and return
+;; [pattern]              Backtrack arm — Luna, try and fail = next
+;; {pattern | @Rest}      Destructure arm — Saturn, split sequence
+;;
+;; Destructure arms use {} and ALWAYS contain | @Rest.
+;; The {} delimiter tells the parser immediately: this is a
+;; sequence split, not a value match. No lookahead needed.
+;; Destructure arms backtrack on failure like [] arms.
 
-;; Token stream parsing with destructuring
+;; Token stream parsing with destructuring — Shen-like grammar rules
 Tokens [
-  param(:@Self) Param (|
-    (Colon At Self | @Rest)      BorrowSelf
-    (Tilde At Self | @Rest)      MutBorrowSelf
-    (Colon At @Name | @Rest)     Borrow(@Name)
-    (Tilde At @Name | @Rest)     MutBorrow(@Name)
-    (At @Name @Type | @Rest)     Named(@Name @Type) {@Type.isType}
-    (At @Name | @Rest)           Owned(@Name)
+  param(:@Self) Option{Pair{Param Tokens}} (|
+    {Colon At Self  | @Rest}  Some(Pair(BorrowSelf @Rest))
+    {Tilde At Self  | @Rest}  Some(Pair(MutBorrowSelf @Rest))
+    {Colon At @Name | @Rest}  Some(Pair(Borrow(@Name) @Rest))
+    {Tilde At @Name | @Rest}  Some(Pair(MutBorrow(@Name) @Rest))
+    {At @Name @Type | @Rest}  Some(Pair(Named(@Name @Type) @Rest))
+    {At @Name       | @Rest}  Some(Pair(Owned(@Name) @Rest))
   |)
 ]
 
 ;; List head/tail
 Vec{Sign} [
   first(:@Self) Option{Sign} (|
-    (@Head | _)  Some(@Head)
-    ()           None
+    {@Head | _}  Some(@Head)
+    (_)           None
   |)
 ]
 
 
 ;; =============================================================
-;; 16. PER-ARM GUARDS
+;; 16. (removed — guards removed, conditions are patterns)
 ;; =============================================================
 ;;
-;; {} after the result expression — Saturnian gate.
-;; If the guard evaluates to false, the arm is skipped.
-;; Guards are structural constraints on individual arms.
-;; Distinct from #() contracts which are on the whole function.
+;; Guards were {} after the result expression. Removed because:
+;; - {} is now destructure arms — no double duty
+;; - Conditions are expressed through pattern matching on values
+;; - If everything is typed, the pattern IS the condition
+;;
+;; The F64.classify example becomes a matching method on a
+;; wrapper domain, or uses backtracking arms that test conditions:
+Positive (F64)
+Negative (F64)
+Zero ()
+Classified (Positive Negative Zero)
 
-;; Guard on a commit arm
 F64 [
-  classify(:@Self) String (|
-    (_) "positive" {@Self > 0.0}
-    (_) "negative" {@Self < 0.0}
-    (_) "zero"
+  classify(:@Self) Classified (|
+    [_] Positive(@Self)    ;; backtrack: Positive.new validates > 0
+    [_] Negative(@Self)    ;; backtrack: Negative.new validates < 0
+    (_) Zero               ;; commit: must be zero
   |)
 ]
-
-;; Guard with backtracking — see section 14 for full depthFirst example
 
 
 ;; =============================================================
@@ -635,65 +653,69 @@ NatalChart [
 ;; No variable naming, no closure syntax. The type system resolves
 ;; all accessor paths deterministically.
 ;;
-;; WHERE CLOSURES WOULD GO:
+;; ITERATION IS TRAITS:
 ;;
-;; Simple predicate — expression with inferred element binding:
-;;   @Signs.filter(@Sign.Element == Fire)
+;; Collection methods with inferred element bindings replace closures.
+;; Vec{Sign} → @Sign is the inferred element binding.
 ;;
-;; Transform — expression with inferred element binding:
-;;   @Signs.map(@Sign.Element)
+;; Filter:  @Signs.filter(@Sign.Element == Fire)
+;; Map:     @Signs.map(@Sign.Element)
+;; Find:    @Signs.find(@Sign.Modality == Cardinal)
+;; Each:    @Signs.each(StdOut @Sign.Element)
+;; Count:   @Signs.count(@Sign.Element == Fire)
 ;;
-;; Complex dispatch — matching body replaces closure:
-;;   @Signs.fold(Sum(Value(0)) (| @Sign.Element
-;;     (Fire) [@Sum.Value + 1]
-;;     (_)    @Sum.Value
-;;   |))
-;;
-;; Comprehension — declarative map+filter (section 52):
-;;   [| @Signs @Sign.Element {@Sign.Element == Fire} |]
+;; Chain from named intermediates — each step has a name:
+;; @FireSigns Vec{Sign}.new(@AllSigns.filter(@Sign.Element == Fire))
+;; @FireModalities Vec{Modality}.new(@FireSigns.map(@Sign.Modality))
 ;;
 ;; FOLD TYPE CONSTRAINT:
 ;; The accumulator type MUST differ from the element type.
-;; fold(0 ...) on Vec{U32} is a compile error — if the types
-;; match, there is a level of cognition not reflected in the
-;; domains. Name what you're accumulating.
+;; If the types match, there is a level of cognition not reflected
+;; in the domains. Name what you're accumulating.
 ;;
-;; Matching bodies (| |) are structural, not values. The compiler
-;; transforms them into the appropriate Rust closure at codegen.
-;; No closure objects exist at the aski level.
+;; The compiler transforms trait method arguments with inferred
+;; bindings into Rust closures at codegen. No closure objects
+;; exist at the aski level.
 
 
 ;; =============================================================
-;; 20. LOOPS
+;; 20. ITERATION — traits and recursion, no loop syntax
 ;; =============================================================
 ;;
-;; Iteration uses inferred element bindings — no closure syntax.
+;; No loops. No while. No for. No break. No continue.
+;; Iteration is expressed through:
+;;   1. Collection traits: each, map, filter, find, fold, count
+;;   2. Tail-recursive matching methods (Shen/Erlang approach)
+;;
 ;; The collection type determines the element binding automatically.
+;; "While condition" = tail recursion with a base case pattern.
 
-;; For-each — collection.each(body)
-;; @Signs.each(StdOut @Sign.describe)
-
-;; Infinite loop — [| body]
-;; [| StdOut "forever" ]
-
-;; While — [@Bool | body] — condition re-evaluated each iteration
-;; Not a closure — the Bool expression is re-evaluated per tick.
-
-;; Break — ^[]
-;; Break with value — ^[Value]
-;; Continue — >[]
-
-;; Labeled loop
-;; 'search [| body]
-;; ^['search]           ;; break labeled
-;; >['search]           ;; continue labeled
-
-;; Find first cardinal sign — comprehension replaces loop+match
+;; Collection traits — inferred element binding
 Vec{Sign} [
   firstCardinal(:@Self) Option{Sign} [
-    ^[| @Self {@Sign.Modality == Cardinal} |].first
+    ^@Self.find(@Sign.Modality == Cardinal)
+  ]
+
+  fireCount(:@Self) U32 [
+    ^@Self.count(@Sign.Element == Fire)
   ]
 ]
+
+;; Tail-recursive iteration — the Shen pattern
+;; Pattern matching IS the loop condition.
+;; The base case IS the termination test.
+Batch { Remaining U32 }
+
+Batch [
+  processAll(:@Self) Batch (|
+    (Remaining(0))  @Self                              ;; base case: done
+    (_)             @Self.step.processAll              ;; recurse: keep going
+  |)
+]
+
+;; "While x > 0" expressed as matching on struct field values.
+;; The struct field pattern Remaining(0) matches the specific value.
+;; No guard needed — the pattern IS the condition.
 
 
 ;; =============================================================
@@ -996,8 +1018,9 @@ Main [
 ;; Exclusive: 0..12   (0 through 11)
 ;; Inclusive: 0..=11   (0 through 11)
 
-;; In iteration
-;; 0..12 [U32 | StdOut @U32.to_string]
+;; Ranges are values — used with collection traits:
+;; @Range Range{U32}.new(0..12)
+;; @Range.each(StdOut @U32.to_string)
 
 
 ;; =============================================================
@@ -1068,50 +1091,61 @@ ElementMap Map{Element Vec{Sign}}
 ;; 39. REFINEMENT TYPES — TBD
 ;; =============================================================
 ;;
-;; Constrained newtypes. Syntax TBD — contracts removed.
-;; The constraint could be a matching method on .new() that
-;; validates at construction time, or a per-arm guard on the
-;; domain's construction protocol.
+;; Constrained newtypes. Syntax TBD.
+;; The constraint is a matching method on .new() that validates
+;; at construction time — pattern matching IS the constraint.
+;; If construction fails, .new() returns None (or panics).
 
 
 ;; =============================================================
-;; 40. MODULE SYSTEM / VISIBILITY
+;; 40. MODULE SYSTEM — file header
 ;; =============================================================
 ;;
-;; Module (exposed items) { private contents }
-;; Items in () are public. Everything else is private.
+;; Every file starts with a header using the three delimiters:
+;;
+;; () Sol — identity: what this file IS and exports
+;; [] Luna — reflection: what this file uses (imports)
+;; {} Saturn — structure: compilation constraints (optional)
+;;
+;; The header IS the module system. No Pub() scattered in code.
+;; The reader sees the full public interface in the first lines.
 
-Chart (NatalChart Element) {
-  NatalChart { SunSign Sign MoonSign Sign Rising Sign }
-  Element (Fire Earth Air Water)
+;; === Example: parser module ===
 
-  String [
-    parseChart(:@Self) Result{NatalChart ParseError} [ ___ ]
-  ]
+(Parser domainDecl structDecl traitDecl item)
+[Core (ParseState Token Tokens)
+ Ast (Item Expr Pattern)]
 
-  NatalChart [
-    validate(:@Self) Bool [ ___ ]
+;; Definitions follow — everything not in () is private.
 
-    ;; Not in () — private helper
-    normalizeDegree(:@Self @Deg F64) F64 [ ___ ]
-  ]
-}
+;; === Example: chart module ===
 
-;; Accessing module items
-;; Chart.parse
-;; Chart.NatalChart
+(Chart NatalChart Element computeChart)
+[Ephemeris (computePositions)
+ Core (Sign Planet House)]
 
-;; Nested modules
-Astrology (Chart Aspect Transit) {
-  Chart (NatalChart parse) { ___ }
-  Aspect (Conjunction Opposition Trine) { ___ }
-  Transit (calculate) { ___ }
-}
+;; === Example: with Saturn constraints ===
 
-;; Pub() for individual exports
-Pub(User)
-Pub(@User(Alfred))
-Pub(parseChart)
+(App main)
+[Chart (NatalChart computeChart)
+ Io (readInput writeOutput)]
+{NoStd}
+
+;; === Rules ===
+;;
+;; () is mandatory — every file declares its identity.
+;;   First item = module name (PascalCase).
+;;   Remaining items = exports (PascalCase nouns, camelCase verbs).
+;;
+;; [] is optional — only needed if file imports from other modules.
+;;   Each entry: ModuleName (imported items).
+;;   ModuleName (_) = import everything.
+;;
+;; {} is optional — structural constraints on compilation.
+;;   Empty or absent = default configuration.
+;;
+;; Everything not listed in () is private to the file.
+;; No Pub() — the header is the single source of visibility.
 
 
 ;; =============================================================
@@ -1129,14 +1163,12 @@ Pub(parseChart)
 ;; Write — saturnian {}
 ;; @Signs{0 Cancer}
 
-;; Map, filter, find, fold — no closures, inferred element binding
+;; Traits with inferred element binding — no closures
 ;; @Signs.map(@Sign.Element)
 ;; @Signs.filter(@Sign.Element == Fire)
 ;; @Signs.find(@Sign.Element == Water)
-;; @Signs.fold(Sum(Value(0)) (| @Sign.Element
-;;   (Fire) [@Sum.with(Value([@Sum.Value + 1]))]
-;;   (_)    @Sum
-;; |))
+;; @Signs.count(@Sign.Element == Fire)
+;; @Signs.each(StdOut @Sign.Element)
 
 ;; Push (mutates)
 ;; ~@Signs.push(Capricorn)
@@ -1350,14 +1382,28 @@ add [Point [Output Point
 ;;   |)
 ;; ]
 
-;; Struct field destructuring with guards:
+;; Struct field value matching — the pattern IS the condition.
+;; Matching on field values replaces guards:
+Quadrant (NE NW SE SW Origin)
+
 Point [
-  quadrant(:@Self) String (|
-    (X(@Xv) Y(@Yv)) "NE" {@Xv > 0.0} {@Yv > 0.0}
-    (X(@Xv) Y(@Yv)) "NW" {@Xv < 0.0} {@Yv > 0.0}
-    (X(@Xv) Y(@Yv)) "SE" {@Xv > 0.0} {@Yv < 0.0}
-    (X(@Xv) Y(@Yv)) "SW" {@Xv < 0.0} {@Yv < 0.0}
-    (_ _)            "origin"
+  quadrant(:@Self) Quadrant [
+    ;; Compute intermediate values, then match
+    @XPos Bool.new(@Self.isPositive)
+    @YPos Bool.new(@Self.isPositive)
+    ^(| @XPos @YPos
+      (True True)   NE
+      (False True)  NW
+      (True False)  SE
+      (False False) SW
+    |)
+  ]
+
+  isPositive(:@Self) Bool (|
+    ;; Domain-level: dispatches on the sign of the value
+    ;; The condition becomes a method, the method becomes a pattern
+    [_] True    ;; backtrack: try @Self > 0.0
+    (_) False   ;; commit: otherwise false
   |)
 ]
 
@@ -1381,57 +1427,33 @@ Point [
 
 
 ;; =============================================================
-;; 52. [||] COMPREHENSION — declarative iteration
+;; 52. (removed — comprehensions replaced by collection traits)
 ;; =============================================================
 ;;
-;; [||] is declarative iteration — map + filter in one form.
-;; Produces a new collection. Binding is inferred from source type.
-;; (||) dispatches once (first match). [||] iterates all and collects.
+;; [||] comprehension syntax removed. Collection traits with
+;; inferred element bindings replace it entirely:
 ;;
-;; Syntax: [| @Source expr |]              map
-;;         [| @Source {guard} |]           filter
-;;         [| @Source expr {guard} |]      filter + map
+;;   @Signs.filter(@Sign.Element == Fire)     ;; was [| @Signs {@Sign.Element == Fire} |]
+;;   @Signs.map(@Sign.Element)                ;; was [| @Signs @Sign.Element |]
+;;   @Signs.filter(...).map(...)              ;; was [| @Signs expr {guard} |]
 ;;
-;; The element binding is inferred: Vec{Sign} → @Sign.
-;; No explicit binding declaration needed.
-;; Last expression (before guard) is the output.
-;; No output expression = keep the element as-is.
-
-;; Filter — keep only fire signs:
-;; [| @AllSigns {@Sign.element == Fire} |]
-
-;; Map — get element of each sign:
-;; [| @AllSigns @Sign.element |]
-
-;; Filter + map — get elements of cardinal signs only:
-;; [| @AllSigns @Sign.element {@Sign.modality == Cardinal} |]
-
-;; Usage in binding:
-;; @FireSigns Vec{Sign}.new([| @AllSigns {@Sign.element == Fire} |])
-;; @Elements Vec{Element}.new([| @AllSigns @Sign.element |])
+;; [||] delimiter pair is now FREE for future use.
 
 
 ;; =============================================================
-;; 53. | DISAMBIGUATION — or-pattern vs destructure
+;; 53. | DISAMBIGUATION — or-pattern vs destructure tail
 ;; =============================================================
 ;;
-;; | is always a separator. Context determines what it separates.
+;; | has two uses, distinguished by delimiter:
 ;;
-;; 1. Inside (||) arm pattern, bare PascalCase names → or-pattern:
-;;    (Fire | Air) = match Fire OR Air
+;; 1. Inside () commit arms — or-pattern:
+;;    (Fire | Air) result     bare names = OR
 ;;
-;; 2. Inside (||) arm pattern, @-prefixed bindings → sequence destructure:
-;;    (@Head | @Rest) = bind head element, bind tail
+;; 2. Inside {} destructure arms — tail binding:
+;;    {Head | @Rest} result   always has @Rest after |
 ;;
-;; These NEVER conflict:
-;;   Or-patterns: bare names  (Fire | Air)
-;;   Destructure: @ bindings  (@Head | @Rest)
-;;
-;; Rule: if all tokens around | are bare PascalCase → or-pattern.
-;; If any token is @-prefixed → sequence destructure.
-;;
-;; No closure form exists — | never appears inside [] as a separator.
-;; (See section 19: no closures.)
+;; These NEVER conflict because they use different delimiters.
+;; () = commit with or-pattern. {} = destructure with tail.
 
 
 ;; =============================================================
@@ -1472,13 +1494,14 @@ Point [
 ;; return      -> ^
 ;; if/else     -> (| |) match on Bool
 ;; match       -> (| |) or matching function form
-;; for/while   -> [] forms
-;; break       -> ^[]
-;; continue    -> >[]
-;; loop        -> [| body]
+;; for/while   -> collection traits (each, map, filter) + tail recursion
+;; break       -> ^ return from recursive method (base case pattern)
+;; continue    -> tail-call to self (recursive case pattern)
+;; loop        -> tail-recursive matching method
 ;; const       -> ! prefix
-;; pub         -> Pub() or module () exports
-;; mod         -> Module (exports) { body }
+;; pub         -> () file header lists exports; no Pub() needed
+;; mod         -> file header: () self, [] imports, {} constraints
+;; use         -> [] in file header lists imports
 ;; impl        -> traitName [Type [methods]]
 ;; where       -> {} after generic {}
 ;; type        -> top-level PascalCase alias
@@ -1488,9 +1511,9 @@ Point [
 ;; println     -> StdOut singleton
 ;; & for borrow -> : prefix (& is trait combination)
 ;; <> generics -> {} (freed for future use)
-;; anonymous T -> trait name IS the type parameter (@Display not T)
+;; anonymous T -> trait name IS the type parameter (display not T)
 ;; ordinal _N  -> named struct inputs
-;; if guard    -> {} per-arm guard on match
+;; if guard    -> removed — pattern matching IS the condition
 ;; backtrack   -> [] arm delimiter in (| |)
 ;; Box<T>      -> auto-boxed by compiler for recursive types
 ;; enum/struct -> both are domains — delimiter determines form
@@ -1508,11 +1531,11 @@ Point [
 ;; String      -> boundary-only, interior = ordinals (section 32)
 ;; destructure -> patterns = construction read backwards (section 50)
 ;; struct ..   -> .with auto-Protocol on all structs (section 51)
-;; list comp   -> [| @Source (pattern) result {guard} |] (section 52)
-;; closure     -> does not exist — no free functions means no anonymous functions
-;;                collection methods infer element binding from type (section 19)
-;;                matching body (| |) replaces closure for complex dispatch
-;; | ambiguity -> bare = or-pattern, @ = destructure. No closure form (section 53)
+;; list comp   -> removed — collection traits: filter, map, each (section 19)
+;; closure     -> does not exist — inferred element bindings replace closures
+;; | ambiguity -> () = or-pattern, {} = destructure tail. Different delimiters (section 53)
+;; {} arm      -> destructure arm: {pattern | @Rest} result (section 14, 15)
+;; module      -> file header: () identity, [] imports, {} constraints (section 40)
 
 
 ;; =============================================================
@@ -1520,17 +1543,18 @@ Point [
 ;; =============================================================
 ;;
 ;; DELIMITERS
-;; ()     Sol       Domain, trait envelope, module exports,
-;;                  struct construction (auto), read/query on types
-;; []     Luna      Bodies, loops, collection construction,
-;;                  inline eval, break ^[], continue >[]
-;; {}     Saturn    Struct body, generic params, where clause,
-;;                  module body, const values, mutation on types,
-;;                  per-arm guards in match
-;; (||)   Match     Match/dispatch, matching function bodies,
-;;                  commit arms (), backtrack arms []
-;; [||]   Iteration Declarative comprehension: [| source (pat) result |]
-;; {||}   TBD       Reserved
+;; ()     Sol       Domain, trait envelope, commit arms,
+;;                  struct construction (auto), read/query on types,
+;;                  file header: module identity + exports
+;; []     Luna      Bodies, inline eval, collection construction,
+;;                  backtrack arms, file header: imports
+;; {}     Saturn    Struct body, generic params, const values,
+;;                  mutation on types, destructure arms {pattern | @Rest},
+;;                  file header: compilation constraints
+;; (||)   Match     Matching function bodies, three arm types:
+;;                  () commit, [] backtrack, {} destructure
+;; [||]   FREE      Available (was comprehension)
+;; {||}   FREE      Available
 ;; <>     FREE      Available
 ;;
 ;; SYMBOLS
@@ -1549,7 +1573,7 @@ Point [
 ;; ..=    range     Inclusive range
 ;; ...    variadic  Zero or more (Protocol input shapes)
 ;; !      const     Compile-time fixity
-;; >      continue  Continue loop (>[], >['label]) and comparison operator
+;; >      greater   Comparison operator (no longer continue)
 ;; |      separator Or-pattern, sequence destructure
 ;; ;;     comment   Line comment
 ;; ___    stub      Placeholder for unwritten body

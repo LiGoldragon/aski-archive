@@ -5,3 +5,4 @@ pub mod parser;
 pub mod db;
 pub mod codegen;
 pub mod codec;
+pub mod compiler;

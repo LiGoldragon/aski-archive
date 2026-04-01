@@ -304,23 +304,26 @@ pub struct MatchArm {
 }
 
 /// Match arm in a matching method body `(| ... |)`.
-/// Supports commit/backtrack and per-arm guards.
+/// Supports commit, backtrack, and destructure arms.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MatchMethodArm {
     pub kind: ArmKind,
     pub patterns: Vec<Pattern>,
     pub body: Vec<Spanned<Expr>>,
-    pub guard: Option<Box<Spanned<Expr>>>,
+    /// Destructure elements + tail binding (only for ArmKind::Destructure)
+    pub destructure: Option<(Vec<DestructureElement>, String)>,
     pub span: Span,
 }
 
-/// Whether a match arm commits or backtracks.
+/// Whether a match arm commits, backtracks, or destructures.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ArmKind {
     /// `(pattern) result` — first match wins
     Commit,
     /// `[pattern] result` — try, if result fails, next arm
     Backtrack,
+    /// `{pattern | @Rest} result` — split sequence, bind tail
+    Destructure,
 }
 
 /// Pattern in a match arm.
@@ -354,4 +357,52 @@ pub struct TypeAliasDecl {
     pub name: String,
     pub target: TypeRef,
     pub span: Span,
+}
+
+/// A single import entry: `ModuleName (Item1 Item2)` or `ModuleName (_)`
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImportEntry {
+    pub module: String,
+    pub items: ImportItems,
+    pub span: Span,
+}
+
+/// What items to import from a module.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ImportItems {
+    /// Specific named items
+    Named(Vec<String>),
+    /// Wildcard `(_)` — import everything
+    Wildcard,
+}
+
+/// Module header — first lines of every .aski file
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModuleHeader {
+    /// `()` Sol block: module name (first) + exports (rest)
+    pub name: String,
+    pub exports: Vec<String>,
+    /// `[]` Luna block: imports (optional)
+    pub imports: Vec<ImportEntry>,
+    /// `{}` Saturn block: compilation constraints (optional)
+    pub constraints: Vec<String>,
+    pub span: Span,
+}
+
+/// A complete parsed source file with header and items.
+#[derive(Debug, Clone, PartialEq)]
+pub struct SourceFile {
+    pub header: Option<ModuleHeader>,
+    pub items: Vec<Spanned<Item>>,
+}
+
+/// A destructure arm pattern element in `{pattern | @Rest}`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum DestructureElement {
+    /// Match exact variant: `LParen`, `Colon`
+    ExactToken(String),
+    /// Bind value: `@Name` — calls sub-parser or binds element
+    Binding(String),
+    /// Wildcard: `_`
+    Wildcard,
 }
