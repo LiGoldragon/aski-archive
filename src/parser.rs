@@ -382,11 +382,21 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
             camel_name,
         ));
 
+        // Field pair for method args: FieldName(value)
+        let method_field_pair = pascal()
+            .then(
+                expr.clone()
+                    .delimited_by(tok(Token::LParen), tok(Token::RParen)),
+            )
+            .map_with_span(|(fname, val), span| {
+                Spanned::new(Expr::StructConstruct(fname, vec![("_value".to_string(), val)]), span)
+            });
+
         // Dot access chain: `expr.name` or `expr.name(args)` (method call with args)
         let method_or_access = tok(Token::Dot)
             .ignore_then(choice((pascal(), camel())))
             .then(
-                expr.clone()
+                choice((method_field_pair, expr.clone()))
                     .separated_by(skip_newlines())
                     .allow_trailing()
                     .delimited_by(tok(Token::LParen), tok(Token::RParen))

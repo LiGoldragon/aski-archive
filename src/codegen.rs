@@ -1000,6 +1000,44 @@ fn emit_expr_from_db(
             } else {
                 base
             };
+
+            // .with auto-Protocol — struct update syntax
+            if method == "with" {
+                let mut field_inits = Vec::new();
+                for (child_id, child_kind, _ord, child_val) in children.iter().skip(1) {
+                    // Args may be struct_construct (FieldName(value)) or bare expressions
+                    if child_kind == "struct_construct" {
+                        let field_name = to_snake_case(child_val.as_deref().unwrap_or(""));
+                        let grandchildren = db::query_child_exprs(db, *child_id)?;
+                        if let Some((gc_id, _gk, _go, _gv)) = grandchildren.first() {
+                            let gc_inner = db::query_child_exprs(db, *gc_id)?;
+                            if let Some((val_id, _vk, _vo, _vv)) = gc_inner.first() {
+                                let v = emit_expr_from_db(db, *val_id, ctx)?;
+                                field_inits.push(format!("{field_name}: {v}"));
+                            } else {
+                                let v = emit_expr_from_db(db, *gc_id, ctx)?;
+                                field_inits.push(format!("{field_name}: {v}"));
+                            }
+                        }
+                    } else {
+                        // Try to extract field name from the expression
+                        // This handles the case where the arg is parsed as a method call
+                        // like Position([expr]) → bare_name "Position" + inline_eval
+                        let v = emit_expr_from_db(db, *child_id, ctx)?;
+                        if let Some(name) = child_val.as_deref() {
+                            field_inits.push(format!("{}: {v}", to_snake_case(name)));
+                        } else {
+                            field_inits.push(v);
+                        }
+                    }
+                }
+                let type_name = ctx.self_type.as_deref().unwrap_or("Self");
+                if field_inits.is_empty() {
+                    return Ok(format!("{base}.clone()"));
+                }
+                return Ok(format!("{type_name} {{ {}, ..{base}.clone() }}", field_inits.join(", ")));
+            }
+
             let snake = to_snake_case(&method);
             let mut args = Vec::new();
             for (child_id, _kind, _ord, _val) in children.iter().skip(1) {

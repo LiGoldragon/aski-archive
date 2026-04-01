@@ -1,47 +1,59 @@
 ;; parser.aski — aski parser written in aski (bootstrap target)
+;; Compiles through: aski → Rust parser → CozoDB → codegen → rustc
 
-;; Token domain
+;; Token domain — all lexer tokens
 Token (
   LParen RParen LBracket RBracket LBrace RBrace
-  At Colon Tilde Dot Bang Caret Pipe
-  Plus Minus Star Slash
-  DoubleEq Neq Lte Gte
+  CompositionOpen CompositionClose
+  ComprehensionOpen ComprehensionClose
+  At Colon Tilde Dot Bang Hash Caret Pipe Ampersand
+  Question Underscore TokenStub
+  Plus Minus Star Slash Percent
+  DoubleEq Neq Lte Gte And Or
   Newline
 )
 
-;; AST domains
+;; AST enum-domains
 ArmKind (Commit Backtrack)
-BinOperator (Add Sub Mul Div)
+BinOperator (Add Sub Mul Div Rem OpEq OpNeq OpLt OpGt OpLte OpGte OpAnd OpOr)
+Pattern (VariantPat WildcardPat BoolTruePat BoolFalsePat)
+NodeKind (DomainNode StructNode TraitNode ImplNode MainNode ConstNode)
 
-Pattern (
-  VariantPat
-  WildcardPat
-)
-
-;; Struct domains
+;; AST struct-domains
 Variant { Name String }
 Field { Name String TypeRef String }
-ParseState { Position U32 }
+AstNode { Kind NodeKind Name String }
+ParseResult { Success Bool Node AstNode }
 
-;; Inherent method
+;; ParseState — immutable cursor into token stream
+ParseState { Tokens Vec{Token} Position U32 }
+
+;; ParseState core methods
 ParseState [
+  ;; Check if at end of token stream
   atEnd(:@Self) Bool [
     ^(@Self.Position >= 10)
   ]
-]
 
-;; Computed method with inline match
-ParseState [
-  tryParse(:@Self) Bool [
-    @AtStart Bool.new([@Self.Position == 0])
-    ^(| @AtStart
-      (True) True
-      (_)    False
-    |)
+  ;; Advance position by one — .with copies all fields, overrides Position
+  advance(:@Self) ParseState [
+    ^@Self.with(Position([@Self.Position + 1]))
   ]
 ]
 
-;; Entry point
+;; Token classification methods
+Token [
+  ;; Is this a PascalCase identifier?
+  isPascal(:@Self) Bool (|
+    (LParen)  False
+    (RParen)  False
+    (At)      False
+    (Colon)   False
+    (_)       False
+  |)
+]
+
+;; Entry point — proves the parser compiles
 Main [
   StdOut "aski parser bootstrap"
 ]
