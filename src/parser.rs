@@ -169,6 +169,66 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
             .ignore_then(pascal())
             .map_with_span(|name, span| Spanned::new(Expr::InstanceRef(name), span));
 
+        // Comprehension: `[| @Source expr {guard} |]`
+        // Three forms:
+        //   [| source |]                    — identity (rare)
+        //   [| source {guard} |]            — filter
+        //   [| source output |]             — map
+        //   [| source output {guard} |]     — filter + map
+        //
+        // Guard is always {expr} — Saturn braces distinguish it from output.
+        // Output is any expr that doesn't start with {.
+
+        let comp_guard = expr.clone()
+            .delimited_by(tok(Token::LBrace), tok(Token::RBrace));
+
+        // Filter only: [| source {guard} |]
+        let comp_filter = tok(Token::ComprehensionOpen)
+            .ignore_then(skip_newlines())
+            .ignore_then(expr.clone())
+            .then(skip_newlines().ignore_then(comp_guard.clone()))
+            .then_ignore(skip_newlines())
+            .then_ignore(tok(Token::ComprehensionClose))
+            .map_with_span(|(source, guard), span| {
+                Spanned::new(Expr::Comprehension {
+                    source: Box::new(source),
+                    output: None,
+                    guard: Some(Box::new(guard)),
+                }, span)
+            });
+
+        // Map + optional guard: [| source output {guard}? |]
+        let comp_map = tok(Token::ComprehensionOpen)
+            .ignore_then(skip_newlines())
+            .ignore_then(expr.clone())
+            .then(skip_newlines().ignore_then(expr.clone()))
+            .then(skip_newlines().ignore_then(comp_guard).or_not())
+            .then_ignore(skip_newlines())
+            .then_ignore(tok(Token::ComprehensionClose))
+            .map_with_span(|((source, output), guard), span| {
+                Spanned::new(Expr::Comprehension {
+                    source: Box::new(source),
+                    output: Some(Box::new(output)),
+                    guard: guard.map(|g| Box::new(g)),
+                }, span)
+            });
+
+        // Source only: [| source |]
+        let comp_source = tok(Token::ComprehensionOpen)
+            .ignore_then(skip_newlines())
+            .ignore_then(expr.clone())
+            .then_ignore(skip_newlines())
+            .then_ignore(tok(Token::ComprehensionClose))
+            .map_with_span(|source, span| {
+                Spanned::new(Expr::Comprehension {
+                    source: Box::new(source),
+                    output: None,
+                    guard: None,
+                }, span)
+            });
+
+        let comprehension = choice((comp_filter, comp_map, comp_source));
+
         // Inline evaluation: `[expr expr ...]` — Luna brackets
         let inline_eval = skip_newlines()
             .ignore_then(expr.clone())
@@ -282,6 +342,7 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
             int_lit,
             str_lit,
             instance_ref,
+            comprehension,
             inline_eval,
             group,
             stdout,
@@ -347,7 +408,7 @@ fn expr_parser() -> impl Parser<Token, Spanned<Expr>, Error = Simple<Token>> + C
             tok(Token::Neq).to(BinOp::Neq),
             tok(Token::Gte).to(BinOp::Gte),
             tok(Token::Lte).to(BinOp::Lte),
-            tok(Token::Eq).to(BinOp::Eq),
+            tok(Token::DoubleEq).to(BinOp::Eq),
             tok(Token::Yield).to(BinOp::Gt),
         ));
 
@@ -1242,6 +1303,81 @@ mod tests {
                     other => panic!("expected Block, got {:?}", other),
                 }
             }
+            other => panic!("expected Main, got {:?}", other),
+        }
+    }
+
+    // === v0.9 tests ===
+
+    #[test]
+    fn parse_comprehension_source_only() {
+        // Simplest comprehension — just source, no output, no guard
+        let src = "Main [ [| @AllSigns |] ]";
+        let items = parse_source(src).unwrap();
+        match &items[0].node {
+            Item::Main(m) => match &m.body {
+                Body::Block(stmts) => {
+                    assert!(matches!(&stmts[0].node, Expr::Comprehension { .. }));
+                }
+                other => panic!("expected Block, got {:?}", other),
+            },
+            other => panic!("expected Main, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parse_comprehension_filter() {
+        let src = "Main [ [| @AllSigns {@Sign.element == Fire} |] ]";
+        let items = parse_source(src).unwrap();
+        match &items[0].node {
+            Item::Main(m) => match &m.body {
+                Body::Block(stmts) => {
+                    assert!(matches!(&stmts[0].node, Expr::Comprehension { .. }));
+                }
+                other => panic!("expected Block, got {:?}", other),
+            },
+            other => panic!("expected Main, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parse_comprehension_map() {
+        let src = "Main [ [| @AllSigns @Sign.element |] ]";
+        let items = parse_source(src).unwrap();
+        match &items[0].node {
+            Item::Main(m) => match &m.body {
+                Body::Block(stmts) => {
+                    match &stmts[0].node {
+                        Expr::Comprehension { source, output, guard } => {
+                            assert!(output.is_some());
+                            assert!(guard.is_none());
+                        }
+                        other => panic!("expected Comprehension, got {:?}", other),
+                    }
+                }
+                other => panic!("expected Block, got {:?}", other),
+            },
+            other => panic!("expected Main, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parse_comprehension_filter_map() {
+        let src = "Main [ [| @AllSigns @Sign.element {@Sign.modality == Cardinal} |] ]";
+        let items = parse_source(src).unwrap();
+        match &items[0].node {
+            Item::Main(m) => match &m.body {
+                Body::Block(stmts) => {
+                    match &stmts[0].node {
+                        Expr::Comprehension { source, output, guard } => {
+                            assert!(output.is_some());
+                            assert!(guard.is_some());
+                        }
+                        other => panic!("expected Comprehension, got {:?}", other),
+                    }
+                }
+                other => panic!("expected Block, got {:?}", other),
+            },
             other => panic!("expected Main, got {:?}", other),
         }
     }

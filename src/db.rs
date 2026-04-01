@@ -639,6 +639,16 @@ fn insert_expr(
             put_expr(db, id, parent_id, "error_prop", ordinal, None)?;
             insert_expr(db, ids, &inner.node, id, 0)?;
         }
+        Expr::Comprehension { source, output, guard } => {
+            put_expr(db, id, parent_id, "comprehension", ordinal, None)?;
+            insert_expr(db, ids, &source.node, id, 0)?;
+            if let Some(out) = output {
+                insert_expr(db, ids, &out.node, id, 1)?;
+            }
+            if let Some(g) = guard {
+                insert_expr(db, ids, &g.node, id, 2)?;
+            }
+        }
         Expr::StructConstruct(name, fields) => {
             put_expr(db, id, parent_id, "struct_construct", ordinal, Some(name))?;
             for (i, (fname, val)) in fields.iter().enumerate() {

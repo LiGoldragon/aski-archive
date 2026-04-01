@@ -1406,36 +1406,30 @@ Point [
 ;; =============================================================
 ;;
 ;; [||] is declarative iteration — map + filter in one form.
-;; Produces a new collection. Each arm is a filter+map.
-;; Same arm syntax as (||) match — commit (), backtrack [], guards {}.
-;; Difference: (||) dispatches once (first match), [||] iterates all.
+;; Produces a new collection. Binding is inferred from source type.
+;; (||) dispatches once (first match). [||] iterates all and collects.
 ;;
-;; Syntax: [| @Source (pattern) result {guard} |]
+;; Syntax: [| @Source expr |]              map
+;;         [| @Source {guard} |]           filter
+;;         [| @Source expr {guard} |]      filter + map
+;;
+;; The element binding is inferred: Vec{Sign} → @Sign.
+;; No explicit binding declaration needed.
+;; Last expression (before guard) is the output.
+;; No output expression = keep the element as-is.
 
-;; Filter:
-;; @FireSigns Vec{Sign}.new([| @AllSigns
-;;   (@Sign) @Sign {@Sign.element == Fire}
-;; |])
+;; Filter — keep only fire signs:
+;; [| @AllSigns {@Sign.element == Fire} |]
 
-;; Map:
-;; @Elements Vec{Element}.new([| @AllSigns
-;;   (@Sign) @Sign.element
-;; |])
+;; Map — get element of each sign:
+;; [| @AllSigns @Sign.element |]
 
-;; Filter + transform:
-;; @CardinalNames Vec{String}.new([| @AllSigns
-;;   (@Sign) @Sign.to_string {@Sign.modality == Cardinal}
-;; |])
+;; Filter + map — get elements of cardinal signs only:
+;; [| @AllSigns @Sign.element {@Sign.modality == Cardinal} |]
 
-;; Multi-source (cartesian product):
-;; @Pairs Vec{Pair{Sign Element}}.new([| @Signs @Elements
-;;   (@Sign @Element) Pair(@Sign @Element) {@Sign.element == @Element}
-;; |])
-
-;; Backtracking (skip failures):
-;; @Parsed Vec{Sign}.new([| @RawInputs
-;;   [@Raw] @Raw.parseSign     ;; backtrack — skip unparseable
-;; |])
+;; Usage in binding:
+;; @FireSigns Vec{Sign}.new([| @AllSigns {@Sign.element == Fire} |])
+;; @Elements Vec{Element}.new([| @AllSigns @Sign.element |])
 
 
 ;; =============================================================

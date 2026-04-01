@@ -361,11 +361,13 @@ module.exports = grammar({
     arm_guard: $ => seq('{', $._expr, '}'),
 
     // v0.9: [||] comprehension — declarative iteration
-    // [| @Source (pattern) result {guard} |]
+    // [| @Source expr {guard} |]
+    // Element binding inferred from source type. Last expr before guard = output.
     comprehension: $ => seq(
       '[|',
-      repeat1($._expr),  // source(s)
-      repeat1($.match_method_arm),  // arms (commit/backtrack)
+      $._expr,                        // source
+      optional($._expr),              // output expression (map)
+      optional($.arm_guard),          // filter guard
       '|]',
     ),
 

@@ -1410,6 +1410,10 @@
           "named": true
         },
         {
+          "type": "arm_guard",
+          "named": true
+        },
+        {
           "type": "binary_expr",
           "named": true
         },
@@ -1483,10 +1487,6 @@
         },
         {
           "type": "match_expr",
-          "named": true
-        },
-        {
-          "type": "match_method_arm",
           "named": true
         },
         {

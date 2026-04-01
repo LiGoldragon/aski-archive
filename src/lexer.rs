@@ -18,6 +18,12 @@ pub enum Token {
     #[token("|)")]
     CompositionClose,
 
+    #[token("[|")]
+    ComprehensionOpen,
+
+    #[token("|]")]
+    ComprehensionClose,
+
     #[token("..=")]
     RangeInclusive,
 
@@ -102,6 +108,9 @@ pub enum Token {
     #[token("%")]
     Percent,
 
+    #[token("==")]
+    DoubleEq,
+
     #[token("=")]
     Eq,
 
@@ -161,6 +170,8 @@ impl std::fmt::Display for Token {
             Token::Newline => write!(f, "\\n"),
             Token::CompositionOpen => write!(f, "(|"),
             Token::CompositionClose => write!(f, "|)"),
+            Token::ComprehensionOpen => write!(f, "[|"),
+            Token::ComprehensionClose => write!(f, "|]"),
             Token::RangeInclusive => write!(f, "..="),
             Token::RangeExclusive => write!(f, ".."),
             Token::Stub => write!(f, "___"),
@@ -188,6 +199,7 @@ impl std::fmt::Display for Token {
             Token::Star => write!(f, "*"),
             Token::Slash => write!(f, "/"),
             Token::Percent => write!(f, "%"),
+            Token::DoubleEq => write!(f, "=="),
             Token::Eq => write!(f, "="),
             Token::Neq => write!(f, "!="),
             Token::Gte => write!(f, ">="),
