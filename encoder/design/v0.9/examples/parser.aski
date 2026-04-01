@@ -1,0 +1,237 @@
+;; parser.aski — aski parser written in aski
+;;
+;; This is the self-hosting parser. It uses the same language features
+;; it parses: matching methods, backtracking arms, sequence destructuring,
+;; comprehension. The Rust parser bootstraps; this is the target.
+;;
+;; The parser consumes a Vec{Token} and produces an AST.
+;; Token and AST are domains defined here.
+
+;; ═════════════════════════════════════════════════════════════
+;; Token domain — what the lexer produces
+;; ═════════════════════════════════════════════════════════════
+
+Token (
+  ;; Delimiters
+  LParen LRaren LBracket RBracket LBrace RBrace
+  CompositionOpen CompositionClose
+  ComprehensionOpen ComprehensionClose
+
+  ;; Symbols
+  At Colon Tilde Dot Bang Hash Caret Pipe Ampersand
+  Question Underscore Stub
+
+  ;; Operators
+  Plus Minus Star Slash Percent
+  DoubleEq Neq Lt Gt Lte Gte
+  And Or
+  RangeExclusive RangeInclusive
+
+  ;; Identifiers
+  PascalIdent (String)
+  CamelIdent (String)
+
+  ;; Literals
+  IntLit (I64)
+  FloatLit (F64)
+  StringLit (String)
+
+  ;; Whitespace
+  Newline
+  Comment (String)
+)
+
+;; ═════════════════════════════════════════════════════════════
+;; AST domain — what the parser produces
+;; ═════════════════════════════════════════════════════════════
+
+Item (
+  Domain { Name String Variants Vec{Variant} }
+  Struct { Name String Fields Vec{Field} }
+  Trait { Name String Methods Vec{MethodSig} }
+  TraitImpl { TraitName String Impls Vec{TypeImpl} }
+  InherentImpl { TypeName String Methods Vec{MethodDef} }
+  Const { Name String TypeRef String Value Option{Expr} }
+  Main { Body Body }
+)
+
+Variant { Name String Wraps Option{String} }
+Field { Name String TypeRef String }
+MethodSig { Name String Params Vec{Param} Output Option{String} }
+MethodDef { Name String Params Vec{Param} Output Option{String} Body Body }
+TypeImpl { Target String Methods Vec{MethodDef} }
+
+Param (
+  Owned (String)
+  Named { Name String TypeRef String }
+  BorrowSelf
+  MutBorrowSelf
+  Borrow (String)
+  MutBorrow (String)
+)
+
+Body (
+  Stub
+  Block (Vec{Expr})
+  MatchBody (Vec{MatchArm})
+)
+
+ArmKind (Commit Backtrack)
+
+MatchArm { Kind ArmKind Patterns Vec{Pattern} Body Vec{Expr} Guard Option{Expr} }
+
+Pattern (
+  Variant (String)
+  BoolLit (Bool)
+  Wildcard
+  Or (Vec{Pattern})
+  InstanceBind (String)
+  StringLit (String)
+)
+
+Expr (
+  SameTypeNew { Name String Args Vec{Expr} }
+  SubTypeNew { Name String TypeRef String Args Vec{Expr} }
+  InstanceRef (String)
+  Return (Expr)
+  Access { Base Expr Field String }
+  MatchExpr { Targets Vec{Expr} Arms Vec{MatchArm} }
+  InlineEval (Vec{Expr})
+  BinOp { Left Expr Op BinOperator Right Expr }
+  IntLit (I64)
+  FloatLit (F64)
+  StringLit (String)
+  ConstRef (String)
+  StdOut (Expr)
+  BareName (String)
+  StructConstruct { Name String Fields Vec{FieldInit} }
+  MethodCall { Base Expr Method String Args Vec{Expr} }
+  Comprehension { Source Expr Output Option{Expr} Guard Option{Expr} }
+)
+
+FieldInit { Name String Value Expr }
+
+BinOperator (Add Sub Mul Div Rem Eq Neq Lt Gt Lte Gte And Or)
+
+;; ═════════════════════════════════════════════════════════════
+;; ParseState — cursor into token stream
+;; ═════════════════════════════════════════════════════════════
+
+ParseState { Tokens Vec{Token} Position U32 }
+
+ParseState [
+  ;; Peek at current token without consuming
+  peek(:@Self) Option{Token} (|
+    (True) Some(@Self.Tokens(@Self.Position)) {@Self.Position < @Self.Tokens.len}
+    (_)    None
+  |)
+
+  ;; Advance position by one
+  advance(:@Self) ParseState [
+    ^@Self.with(Position([@Self.Position + 1]))
+  ]
+
+  ;; Expect a specific token, advance if matched
+  expect(:@Self @Token Token) Option{ParseState} [
+    ^(| @Self.peek
+      (Some) [
+        ^(| [@Self.peek == Some(@Token)]
+          (True) Some(@Self.advance)
+          (_)    None
+        |)
+      ]
+      (None) None
+    |)
+  ]
+]
+
+;; ═════════════════════════════════════════════════════════════
+;; Parsers — matching methods with backtracking
+;; ═════════════════════════════════════════════════════════════
+
+;; Parse a PascalCase identifier
+ParseState [
+  pascal(:@Self) Option{Pair{String ParseState}} (|
+    (PascalIdent) Some(Pair(@Self.peek.value @Self.advance)) {@Self.peek.isPascal}
+    (_)           None
+  |)
+
+  ;; Parse a camelCase identifier
+  camel(:@Self) Option{Pair{String ParseState}} (|
+    (CamelIdent) Some(Pair(@Self.peek.value @Self.advance)) {@Self.peek.isCamel}
+    (_)          None
+  |)
+]
+
+;; Parse a domain declaration: Name (Variant1 Variant2 ...)
+ParseState [
+  domainDecl(:@Self) Option{Pair{Item ParseState}} [
+    ;; Try: PascalName ( variants... )
+    @Name Option{Pair{String ParseState}}.new(@Self.pascal)
+    ^(| @Name
+      (None) None
+      (Some) [
+        @AfterName ParseState.new(@Name.value.Second)
+        @Open Option{ParseState}.new(@AfterName.expect(LParen))
+        ^(| @Open
+          (None) None
+          (Some) [
+            ;; Parse variants until RParen
+            ~@State ParseState.new(@Open.value)
+            ~@Variants Vec{Variant}.new(Vec[])
+            [@State.peek != Some(RParen) |
+              @VariantName Option{Pair{String ParseState}}.new(@State.pascal)
+              (| @VariantName
+                (Some) [
+                  ~@Variants.push(Variant(Name(@VariantName.value.First) Wraps(None)))
+                  ~@State.set(@VariantName.value.Second)
+                ]
+                (None) ^[None]
+              |)
+            ]
+            @Closed Option{ParseState}.new(@State.expect(RParen))
+            ^(| @Closed
+              (Some) Some(Pair(
+                Item.Domain(Name(@Name.value.First) Variants(@Variants))
+                @Closed.value
+              ))
+              (None) None
+            |)
+          ]
+        |)
+      ]
+    |)
+  ]
+]
+
+;; Top-level item parser — backtracking arms
+ParseState [
+  item(:@Self) Option{Pair{Item ParseState}} (|
+    [_] @Self.domainDecl
+    ;; [_] @Self.structDecl
+    ;; [_] @Self.constDecl
+    ;; [_] @Self.traitDecl
+    ;; [_] @Self.implBlock
+    ;; [_] @Self.mainDecl
+    (_)  None
+  |)
+]
+
+;; Parse a full source file — collect items
+ParseState [
+  parseFile(:@Self) Vec{Item} [
+    ~@State ParseState.new(@Self)
+    ~@Items Vec{Item}.new(Vec[])
+    [@State.Position < @State.Tokens.len |
+      @Result Option{Pair{Item ParseState}}.new(@State.item)
+      (| @Result
+        (Some) [
+          ~@Items.push(@Result.value.First)
+          ~@State.set(@Result.value.Second)
+        ]
+        (None) ^[]
+      |)
+    ]
+    ^@Items
+  ]
+]
