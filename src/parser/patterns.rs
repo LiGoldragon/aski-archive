@@ -1,0 +1,117 @@
+use chumsky::prelude::*;
+
+use crate::ast::*;
+use crate::lexer::Token;
+use super::tokens::*;
+use super::expressions::expr_parser;
+
+/// Pattern inside a match arm.
+/// v0.9: supports or-patterns, nested patterns, instance bind, string literals.
+pub(crate) fn match_pattern() -> impl Parser<Token, Pattern, Error = Simple<Token>> + Clone {
+    recursive(|pat| {
+        let wildcard = tok(Token::Underscore).map(|_| Pattern::Wildcard);
+
+        let string_pat = string_lit().map(Pattern::StringLit);
+
+        let instance_bind = tok(Token::At)
+            .ignore_then(pascal())
+            .map(Pattern::InstanceBind);
+
+        // Data-carrying variant with nested pattern: `Name(@Bind)` or `Name(SubPat)`
+        let data_carrying = pascal()
+            .then(
+                pat.clone()
+                    .delimited_by(tok(Token::LParen), tok(Token::RParen)),
+            )
+            .map(|(name, inner)| Pattern::DataCarrying(name, Box::new(inner)));
+
+        // Or-pattern in parens: `(Fire | Air)`
+        let or_pattern = pascal()
+            .then(
+                tok(Token::Pipe)
+                    .ignore_then(pascal())
+                    .repeated()
+                    .at_least(1),
+            )
+            .delimited_by(tok(Token::LParen), tok(Token::RParen))
+            .map(|(first, rest)| {
+                let mut variants = vec![Pattern::Variant(first)];
+                for name in rest {
+                    variants.push(Pattern::Variant(name));
+                }
+                Pattern::Or(variants)
+            });
+
+        let variant = pascal().map(|name| match name.as_str() {
+            "True" => Pattern::BoolLit(true),
+            "False" => Pattern::BoolLit(false),
+            _ => Pattern::Variant(name),
+        });
+
+        choice((wildcard, string_pat, instance_bind, or_pattern, data_carrying, variant))
+    })
+}
+
+/// A single match method arm: commit `(patterns) result {guard?}`
+/// or backtrack `[patterns] result {guard?}`
+pub(crate) fn match_method_arm() -> impl Parser<Token, MatchMethodArm, Error = Simple<Token>> + Clone {
+    let patterns = match_pattern()
+        .separated_by(skip_newlines())
+        .at_least(1);
+
+    // Commit arm: (patterns) result {guard?}
+    let commit_arm = patterns.clone()
+        .delimited_by(tok(Token::LParen), tok(Token::RParen))
+        .then(skip_newlines().ignore_then(expr_parser()))
+        .then(
+            skip_newlines()
+                .ignore_then(
+                    expr_parser()
+                        .delimited_by(tok(Token::LBrace), tok(Token::RBrace))
+                )
+                .or_not()
+        )
+        .map_with_span(|((pats, body_expr), guard), span| {
+            MatchMethodArm {
+                kind: ArmKind::Commit,
+                patterns: pats,
+                body: vec![body_expr],
+                guard: guard.map(|g| Box::new(g)),
+                span,
+            }
+        });
+
+    // Backtrack arm: [patterns] result {guard?}
+    let backtrack_arm = patterns
+        .delimited_by(tok(Token::LBracket), tok(Token::RBracket))
+        .then(skip_newlines().ignore_then(expr_parser()))
+        .then(
+            skip_newlines()
+                .ignore_then(
+                    expr_parser()
+                        .delimited_by(tok(Token::LBrace), tok(Token::RBrace))
+                )
+                .or_not()
+        )
+        .map_with_span(|((pats, body_expr), guard), span| {
+            MatchMethodArm {
+                kind: ArmKind::Backtrack,
+                patterns: pats,
+                body: vec![body_expr],
+                guard: guard.map(|g| Box::new(g)),
+                span,
+            }
+        });
+
+    skip_newlines().ignore_then(choice((commit_arm, backtrack_arm)))
+}
+
+/// Matching body: `(| arm1 arm2 ... |)` — pattern dispatch
+pub(crate) fn matching_body() -> impl Parser<Token, Body, Error = Simple<Token>> + Clone {
+    match_method_arm()
+        .repeated()
+        .at_least(1)
+        .then_ignore(skip_newlines())
+        .delimited_by(tok(Token::CompositionOpen), tok(Token::CompositionClose))
+        .map(Body::MatchBody)
+}
