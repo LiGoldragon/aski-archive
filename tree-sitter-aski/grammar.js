@@ -309,11 +309,14 @@ module.exports = grammar({
 
     function_body: $ => seq('[', repeat($._statement), ']'),
 
+    // Tail-recursive body: [| stmts |] — codegen generates loop
+    tail_body: $ => seq('[|', repeat($._statement), '|]'),
+
     // Matching body: (| arms |) — pattern dispatch, each arm returns
     matching_body: $ => seq('(|', repeat1($.match_method_arm), '|)'),
 
-    // Method body: either computed [...] or matching (| ... |)
-    _method_body: $ => choice($.matching_body, $.function_body),
+    // Method body: computed [...], matching (| ... |), or tail-recursive [| ... |]
+    _method_body: $ => choice($.matching_body, $.tail_body, $.function_body),
 
     // Match method arm: commit (patterns), backtrack [patterns], or destructure {patterns}
     match_method_arm: $ => choice($.commit_arm, $.backtrack_arm, $.destructure_arm),

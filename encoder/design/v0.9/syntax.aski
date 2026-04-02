@@ -42,7 +42,8 @@
 ;;                                file header: compilation constraints
 ;; (||)    Match     Dispatch     Pattern matching, matching function bodies,
 ;;                                three arm types: () commit, [] backtrack, {} destructure
-;; [||]    FREE      (available)  Was comprehension — now freed
+;; [||]    Iteration  Tail-call   Tail-recursive computed bodies [| ... |]
+;;                                Codegen generates loop — no stack growth
 ;; {||}    FREE      (available)  Reserved
 ;; <>      FREE      (available)  Reserved
 
@@ -700,21 +701,41 @@ Vec{Sign} [
   ]
 ]
 
-;; Tail-recursive iteration — the Shen pattern
-;; Pattern matching IS the loop condition.
-;; The base case IS the termination test.
+;; Tail-recursive iteration — [||] body
+;; STATUS: implemented — parser + codegen generate loop
+;;
+;; [| ... |] marks a method body as tail-recursive.
+;; Codegen generates a loop instead of recursion — zero stack growth.
+;; The programmer declares the intent; the compiler trusts it.
+;;
+;; THREE BODY FORMS:
+;;   name(params) Type [body]      Computed — Luna
+;;   name(params) Type (| arms |)  Matching — Match
+;;   name(params) Type [| body |]  Tail-recursive — Iteration
+;;
+;; The [||] body is identical to [] except codegen fuses the
+;; return's continuation method into a loop. The last ^return
+;; must call a matching method that recurses back.
+
 Batch { Remaining U32 }
 
+;; Computed method that tail-calls a matching continuation:
 Batch [
-  processAll(:@Self) Batch (|
-    (Remaining(0))  @Self                              ;; base case: done
-    (_)             @Self.step.processAll              ;; recurse: keep going
+  processAll(@Self) Batch [|
+    @Result BatchResult.new(@Self.step)
+    ^@Result.continueProcess
+  |]
+]
+
+;; The matching continuation — one arm recurses, one returns:
+BatchResult [
+  continueProcess(@Self) Batch (|
+    (Done(@Batch))        @Batch
+    (Continue(@Batch))    @Batch.processAll
   |)
 ]
 
-;; "While x > 0" expressed as matching on struct field values.
-;; The struct field pattern Remaining(0) matches the specific value.
-;; No guard needed — the pattern IS the condition.
+;; Codegen fuses into: loop { let result = self.step(); match result { Done(b) => return b, Continue(b) => { self = b; continue; } } }
 
 
 ;; =============================================================
@@ -1536,7 +1557,7 @@ Point [
 ;; for/while   -> collection traits (each, map, filter) + tail recursion
 ;; break       -> ^ return from recursive method (base case pattern)
 ;; continue    -> tail-call to self (recursive case pattern)
-;; loop        -> tail-recursive matching method
+;; loop        -> [| |] tail-recursive body, codegen generates loop (section 20)
 ;; const       -> ! prefix
 ;; pub         -> () file header lists exports; no Pub() needed
 ;; mod         -> file header: () self, [] imports, {} constraints
@@ -1592,7 +1613,8 @@ Point [
 ;;                  file header: compilation constraints
 ;; (||)   Match     Matching function bodies, three arm types:
 ;;                  () commit, [] backtrack, {} destructure
-;; [||]   FREE      Available (was comprehension)
+;; [||]   Iteration Tail-recursive computed bodies [| ... |]
+;;                  Codegen generates loop — no stack growth
 ;; {||}   FREE      Available
 ;; <>     FREE      Available
 ;;

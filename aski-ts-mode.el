@@ -70,6 +70,9 @@
      ;; v0.9: matching method bodies (| |)
      (matching_body "(|" @font-lock-keyword-face)
      (matching_body "|)" @font-lock-keyword-face)
+     ;; v0.9: tail-recursive bodies [| |]
+     (tail_body "[|" @font-lock-keyword-face)
+     (tail_body "|]" @font-lock-keyword-face)
      ;; Pub — keyword-like
      (pub_decl "Pub" @font-lock-keyword-face)
      ;; # contract — preprocessor (compile-time constraint)
@@ -206,6 +209,7 @@
      ((parent-is "domain_decl") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "struct_decl") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "function_body") parent-bol ,aski-ts-mode-indent-offset)
+     ((parent-is "tail_body") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "matching_body") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "commit_arm") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "backtrack_arm") parent-bol ,aski-ts-mode-indent-offset)
