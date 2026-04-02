@@ -1,0 +1,91 @@
+;; Aski v0.10 — features not supported
+;;
+;; These features exist in other languages but are deliberately
+;; excluded from aski. Each exclusion has a design rationale.
+
+;; =============================================================
+;; KEYWORDS
+;; =============================================================
+;; Aski has zero keywords. Every construct is expressed through
+;; casing (PascalCase/camelCase), delimiters (six pairs), and
+;; sigils (@, !, :, ~, <>). Adding a keyword would be a language
+;; design failure.
+
+;; =============================================================
+;; FREE FUNCTIONS
+;; =============================================================
+;; A free function is a verb without a noun. In aski, every verb
+;; belongs to a type via a named trait. Free functions are
+;; half-implemented traits — the name of the behavior is missing.
+
+;; =============================================================
+;; INHERENT IMPLS
+;; =============================================================
+;; PascalName [methods] was inherent impl — methods on a type
+;; without a trait name. Removed in v0.10. All behavior uses
+;; camelName [Type [methods]] — the trait name describes what
+;; the method group does.
+
+;; =============================================================
+;; CLOSURES / ANONYMOUS FUNCTIONS
+;; =============================================================
+;; A closure is an anonymous free function. Since free functions
+;; don't exist, closures can't exist. Collection methods use
+;; inferred element bindings instead: @Signs.filter(@Sign.Element == Fire).
+
+;; =============================================================
+;; GUARDS / CONDITIONS ON MATCH ARMS
+;; =============================================================
+;; Guards are redundant when everything is typed. The pattern IS
+;; the condition. Match on struct field values, not on boolean guards.
+
+;; =============================================================
+;; LOOPS (while, for, break, continue)
+;; =============================================================
+;; Iteration is expressed through:
+;;   1. Collection traits: each, map, filter, find, fold, count
+;;   2. Tail-recursive matching methods with [||] body
+;; Pattern matching IS the loop condition. The base case IS the
+;; termination test. [||] bodies generate Rust loops with zero
+;; stack growth.
+
+;; =============================================================
+;; COMPREHENSIONS
+;; =============================================================
+;; [||] was comprehension syntax in v0.8. Replaced by collection
+;; traits with inferred element bindings. The [||] delimiter was
+;; reused for tail-recursive bodies — a better use.
+
+;; =============================================================
+;; CONTRACTS (#precondition / #postcondition)
+;; =============================================================
+;; Contracts are a bad type system. If you need to assert a
+;; property, express it as a domain. If the domain exists, the
+;; property is guaranteed by construction.
+
+;; =============================================================
+;; WHERE CLAUSES
+;; =============================================================
+;; Replaced by & trait combination inline: {|a&display|}.
+;; Where clauses are a separate constraint block that repeats
+;; information already present in the type parameters.
+
+;; =============================================================
+;; STRING TYPES IN DOMAINS
+;; =============================================================
+;; Interior data is always domain ordinals. String exists only at
+;; I/O boundaries (StdOut, StdErr, FFI). The CozoDB variant
+;; relation IS the string table. Swap names → swap language.
+
+;; =============================================================
+;; BOOLEAN NEGATION OPERATOR (!)
+;; =============================================================
+;; ! is the const prefix. Boolean negation is a method: .not.
+;; Arithmetic negation is also a method: .neg. Operators are
+;; sugar for trait methods.
+
+;; =============================================================
+;; SIDEREAL ASTROLOGY
+;; =============================================================
+;; The zodiac is tropical — defined by the Sun and Earth, not by
+;; distant star patterns. This is a domain truth, not a preference.
