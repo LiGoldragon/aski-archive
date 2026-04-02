@@ -44,6 +44,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -65,10 +69,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -209,6 +209,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -230,10 +234,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -328,6 +328,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -349,10 +353,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -497,6 +497,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -518,10 +522,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -675,6 +675,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -696,10 +700,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -794,6 +794,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -815,10 +819,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -982,6 +982,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -1003,10 +1007,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -1133,6 +1133,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -1154,10 +1158,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -1278,6 +1278,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -1299,10 +1303,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -1405,6 +1405,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -1426,10 +1430,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -1560,6 +1560,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -1581,10 +1585,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -1753,6 +1753,40 @@
     }
   },
   {
+    "type": "grammar_ref",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "type_identifier",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "grammar_rule",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "match_method_arm",
+          "named": true
+        },
+        {
+          "type": "type_identifier",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "identifier",
     "named": true,
     "fields": {}
@@ -1898,6 +1932,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -1919,10 +1957,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -2017,6 +2051,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -2038,10 +2076,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -2086,104 +2120,6 @@
         },
         {
           "type": "wildcard",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "inherent_impl",
-    "named": true,
-    "fields": {
-      "for_type": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "generic_type",
-            "named": true
-          },
-          {
-            "type": "type_identifier",
-            "named": true
-          }
-        ]
-      }
-    },
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "inherent_method",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "inherent_method",
-    "named": true,
-    "fields": {
-      "name": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "identifier",
-            "named": true
-          }
-        ]
-      },
-      "return_type": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "borrow_type",
-            "named": true
-          },
-          {
-            "type": "generic_type",
-            "named": true
-          },
-          {
-            "type": "self_type",
-            "named": true
-          },
-          {
-            "type": "trait_bound",
-            "named": true
-          },
-          {
-            "type": "trait_bound_type",
-            "named": true
-          },
-          {
-            "type": "type_identifier",
-            "named": true
-          }
-        ]
-      }
-    },
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "function_body",
-          "named": true
-        },
-        {
-          "type": "matching_body",
-          "named": true
-        },
-        {
-          "type": "param_list",
-          "named": true
-        },
-        {
-          "type": "tail_body",
           "named": true
         }
       ]
@@ -2242,6 +2178,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -2263,10 +2203,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -2358,125 +2294,6 @@
     "fields": {}
   },
   {
-    "type": "macro_application",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "access_expr",
-          "named": true
-        },
-        {
-          "type": "binary_expr",
-          "named": true
-        },
-        {
-          "type": "boolean_literal",
-          "named": true
-        },
-        {
-          "type": "borrow_ref",
-          "named": true
-        },
-        {
-          "type": "collection_construction",
-          "named": true
-        },
-        {
-          "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "error_propagation_expr",
-          "named": true
-        },
-        {
-          "type": "float_literal",
-          "named": true
-        },
-        {
-          "type": "function_call_expr",
-          "named": true
-        },
-        {
-          "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "index_read_expr",
-          "named": true
-        },
-        {
-          "type": "index_write_expr",
-          "named": true
-        },
-        {
-          "type": "inline_eval",
-          "named": true
-        },
-        {
-          "type": "instance_ref",
-          "named": true
-        },
-        {
-          "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
-          "named": true
-        },
-        {
-          "type": "match_expr",
-          "named": true
-        },
-        {
-          "type": "method_call_expr",
-          "named": true
-        },
-        {
-          "type": "mutable_borrow_ref",
-          "named": true
-        },
-        {
-          "type": "paren_expr",
-          "named": true
-        },
-        {
-          "type": "range_expr",
-          "named": true
-        },
-        {
-          "type": "self_ref",
-          "named": true
-        },
-        {
-          "type": "string_literal",
-          "named": true
-        },
-        {
-          "type": "struct_construction",
-          "named": true
-        },
-        {
-          "type": "stub",
-          "named": true
-        },
-        {
-          "type": "type_identifier",
-          "named": true
-        },
-        {
-          "type": "wildcard",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "main_block",
     "named": true,
     "fields": {},
@@ -2555,6 +2372,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -2576,10 +2397,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -2709,6 +2526,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -2730,10 +2551,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -2893,6 +2710,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -2914,10 +2735,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -3035,11 +2852,11 @@
           "named": true
         },
         {
-          "type": "identifier",
+          "type": "grammar_rule",
           "named": true
         },
         {
-          "type": "inherent_impl",
+          "type": "identifier",
           "named": true
         },
         {
@@ -3182,6 +2999,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -3203,10 +3024,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -3312,6 +3129,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -3333,10 +3154,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -3497,6 +3314,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -3518,10 +3339,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -3616,6 +3433,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -3637,10 +3458,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -3735,6 +3552,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -3756,10 +3577,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -3900,6 +3717,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -3921,10 +3742,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -4030,6 +3847,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -4051,10 +3872,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -4126,11 +3943,7 @@
           "named": true
         },
         {
-          "type": "inherent_impl",
-          "named": true
-        },
-        {
-          "type": "macro_application",
+          "type": "grammar_rule",
           "named": true
         },
         {
@@ -4213,6 +4026,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -4234,10 +4051,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -4332,6 +4145,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -4353,10 +4170,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -4451,6 +4264,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -4472,10 +4289,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -4570,6 +4383,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -4591,10 +4408,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -4735,6 +4548,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -4756,10 +4573,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -5031,6 +4844,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -5052,10 +4869,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -5158,6 +4971,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -5179,10 +4996,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {
@@ -5675,6 +5488,10 @@
           "named": true
         },
         {
+          "type": "grammar_ref",
+          "named": true
+        },
+        {
           "type": "identifier",
           "named": true
         },
@@ -5696,10 +5513,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "macro_application",
           "named": true
         },
         {

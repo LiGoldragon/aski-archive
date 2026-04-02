@@ -18,8 +18,8 @@
 ;; Trait impl inner bodies
 (trait_impl "[" @indent.begin "]" @indent.end)
 
-;; Inherent impl
-(inherent_impl "[" @indent.begin "]" @indent.end)
+;; Grammar rules
+(grammar_rule "[" @indent.begin "]" @indent.end)
 
 ;; Match / iteration
 (match_expr "(|" @indent.begin "|)" @indent.end)

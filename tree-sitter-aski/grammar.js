@@ -51,6 +51,7 @@ module.exports = grammar({
     [$.sub_type_decl, $._primary_expr],
     [$.commit_arm],
     [$.backtrack_arm],
+    [$.backtrack_arm, $.destructure_arm],
     [$._arm_pattern, $._primary_expr],
     [$._arm_pattern, $.sub_type_decl, $._primary_expr],
     [$._arm_pattern, $.sub_type_new, $.binding_decl, $._primary_expr],
@@ -66,14 +67,13 @@ module.exports = grammar({
       $.const_decl,
       $.trait_decl,
       $.trait_impl,
-      $.inherent_impl,
+      $.grammar_rule,
       $.main_block,
       $.module_decl,
       $.type_alias,
       $.refinement_type,
       $.pub_decl,
       $.delimiter_protocol,
-      $.macro_application,
     ),
 
     // =========================================================
@@ -338,13 +338,13 @@ module.exports = grammar({
       $._expr,
     ),
 
-    // {pattern | @Rest} result — Saturn, split sequence
+    // [pattern | @Rest] result — Saturn, split sequence
     destructure_arm: $ => seq(
-      '{',
+      '[',
       repeat1($._arm_pattern),
       '|',
       $.instance_ref,
-      '}',
+      ']',
       $._expr,
     ),
 
@@ -355,6 +355,7 @@ module.exports = grammar({
       $.instance_ref,
       $.boolean_literal,
       $.string_literal,
+      $.grammar_ref,
     ),
 
     // =========================================================
@@ -471,7 +472,6 @@ module.exports = grammar({
       $.range_expr,
       $.index_read_expr,
       $.index_write_expr,
-      $.macro_application,
     ),
 
     _primary_expr: $ => choice(
@@ -490,6 +490,7 @@ module.exports = grammar({
       $.wildcard,
       $.paren_expr,
       $.collection_construction,
+      $.grammar_ref,
     ),
 
     paren_expr: $ => seq('(', $._expr, ')'),
@@ -747,22 +748,18 @@ module.exports = grammar({
     ),
 
     // =========================================================
-    // Inherent impl: Type [methods]
+    // Grammar rule: <Name> [arms]
     // =========================================================
 
-    inherent_impl: $ => prec.dynamic(0, seq(
-      field('for_type', choice($.type_identifier, $.generic_type)),
+    grammar_rule: $ => seq(
+      '<', $.type_identifier, '>',
       '[',
-      repeat1($.inherent_method),
+      repeat1($.match_method_arm),
       ']',
-    )),
-
-    inherent_method: $ => seq(
-      field('name', $.identifier),
-      $.param_list,
-      optional(field('return_type', $._type)),
-      $._method_body,
     ),
+
+    // <Name> — non-terminal reference in grammar patterns
+    grammar_ref: $ => seq('<', $.type_identifier, '>'),
 
     // =========================================================
     // Main block
@@ -791,7 +788,7 @@ module.exports = grammar({
       $.function_def,
       $.trait_decl,
       $.trait_impl,
-      $.inherent_impl,
+      $.grammar_rule,
       $.module_decl,
       $.type_alias,
       $.refinement_type,
@@ -832,18 +829,6 @@ module.exports = grammar({
       ),
       ')',
     ),
-
-    // =========================================================
-    // Macro application: Name<content> — no space before <
-    // STATUS: spec + grammar only — macro engine not implemented
-    // =========================================================
-
-    macro_application: $ => prec(PREC.CALL, seq(
-      $.type_identifier,
-      token.immediate('<'),
-      repeat($._expr),
-      '>',
-    )),
 
     // =========================================================
     // Delimiter Protocol: (Type (...) [...]) etc

@@ -156,7 +156,6 @@
 
 ;; Impl methods
 (impl_member name: (identifier) @function)
-(inherent_method name: (identifier) @function)
 
 ;; Method access (camelCase after .)
 (access_expr (_) @function.method
@@ -189,11 +188,16 @@
 (trait_impl for_type: (type_identifier) @type)
 
 ;; =============================================================
-;; Inherent impl
+;; Grammar rules
 ;; =============================================================
 
-(inherent_impl for_type: (type_identifier) @type)
-(inherent_impl for_type: (generic_type (type_identifier) @type))
+(grammar_rule "<" @punctuation.special)
+(grammar_rule ">" @punctuation.special)
+(grammar_rule (type_identifier) @type.definition)
+
+(grammar_ref "<" @punctuation.special)
+(grammar_ref ">" @punctuation.special)
+(grammar_ref (type_identifier) @type)
 
 ;; =============================================================
 ;; Module

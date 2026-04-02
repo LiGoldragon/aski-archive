@@ -13,8 +13,8 @@
 ;; Trait impl bodies
 (trait_impl) @local.scope
 
-;; Inherent impl bodies
-(inherent_impl) @local.scope
+;; Grammar rule bodies
+(grammar_rule) @local.scope
 
 ;; Trait bodies
 (trait_body) @local.scope

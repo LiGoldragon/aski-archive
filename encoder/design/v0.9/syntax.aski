@@ -1,7 +1,7 @@
 ;; Aski v0.9 — complete syntax specification
 ;;
 ;; Supersedes v0.8. This is the authoritative spec.
-;; v0.9: all Rust gaps bridged — zero new symbols. <> allocated for macros.
+;; v0.9: all Rust gaps bridged — zero new symbols. <Name> grammar rule sigil.
 ;;
 ;; DESIGN PRINCIPLES:
 ;;   Highest signal-to-noise ratio for both humans and LLMs.
@@ -27,7 +27,7 @@
 
 
 ;; =============================================================
-;; 1. SEVEN DELIMITERS
+;; 1. SIX DELIMITERS
 ;; =============================================================
 ;;
 ;; Glyph   Planet    Quality      Usage
@@ -45,8 +45,6 @@
 ;; [||]    Iteration  Tail-call   Tail-recursive computed bodies [| ... |]
 ;;                                Codegen generates loop — no stack growth
 ;; {||}    Bound     Constraint   Trait bounds: {|display|}, {|a&display|}
-;; <>      Macro     Transform    Macro application: Name<content> (no space),
-;;                                macro engine: Surface Aski -> Kernel Aski
 
 
 ;; =============================================================
@@ -62,7 +60,8 @@
 ;; $       Interpolation      Sugar for [@X.to_string] inside strings
 ;; ^       Return             Mandatory return prefix
 ;; #       Yield              Partial return (generators)
-;; < >     Comparison         Less/greater-than (with space); Name< = macro
+;; < >     Comparison         Less/greater-than (with space)
+;; < >     Grammar rule       Name-level sigil — <Name> declares/references grammar rules
 ;; '       Lifetime/scope     Named lifetime prefix
 ;; ?       Error propagation  Postfix — propagates Err
 ;; !       Const              Compile-time fixity prefix
@@ -84,7 +83,6 @@
 ;;   Name(...)   Solar Protocol call / struct construction
 ;;   Name[...]   Lunar Protocol call
 ;;   Name{...}   Saturn: generic params / Protocol call
-;;   Name<...>   Macro: transformation / macro application
 ;;
 ;; SPACE SIGNIFICANCE:
 ;;
@@ -214,7 +212,7 @@ User(Name(Arthur) Access(Level(Maximum) Branches(Research)))
 !DegreesPerSign F64 {30.0}
 
 ;; Const method
-U32 [ !degreesInSigns(:@Self) F64 [ ^(@Self.to_f64 * !DegreesPerSign) ] ]
+convert [U32 [ !degreesInSigns(:@Self) F64 [ ^(@Self.to_f64 * !DegreesPerSign) ] ]]
 
 ;; Const generic
 !Array{N T} { ___ }
@@ -267,24 +265,24 @@ Placement {
 
 Radius { Value F64 }
 
-Radius [
+measure [Radius [
   area(:@Self) F64 [
     @Area F64.new([@Self.Value * @Self.Value * !Pi])
     ^@Area
   ]
-]
+]]
 
 ;; Two-step when value comes later
 ChartInput { Raw String }
 
-ChartInput [
+process [ChartInput [
   process(:@Self) String [
     Result String              ;; declare sub-type slot — value not yet known
     ;; ... compute things ...
     @Result.new("done")        ;; allocate when ready
     ^@Result
   ]
-]
+]]
 
 ;; Same-type binding — most common
 ;; @Radius.new(Value(5.0))          ;; Radius type exists, instance created
@@ -308,7 +306,7 @@ ChartInput [
 ;; node that appears in a returns relation is a compile error.
 
 ;; VALID — body-scoped type used only internally
-Point [
+measure [Point [
   distance(:@Self @Other Point) F64 [
     ;; DistSquared is body-scoped — only used locally
     DistSquared { Dx F64 Dy F64 }
@@ -318,45 +316,45 @@ Point [
     )
     ^[@DistSquared.Dx + @DistSquared.Dy].sqrt
   ]
-]
+]]
 
 ;; INVALID — body-scoped type in return position
-;; Point [
+;; measure [Point [
 ;;   broken(:@Self) DistSquared [        ;; ERROR: DistSquared not visible here
 ;;     DistSquared { Dx F64 Dy F64 }
 ;;     @DistSquared.new(Dx(1.0) Dy(2.0))
 ;;     ^@DistSquared
 ;;   ]
-;; ]
+;; ]]
 ;; Compiler error: "type DistSquared is body-scoped and cannot be returned"
 
 ;; INVALID — re-allocation of immutable binding
-;; Point [
+;; measure [Point [
 ;;   broken(:@Self) F64 [
 ;;     @Area F64.new(1.0)
 ;;     @Area.new(2.0)                    ;; ERROR: @Area already allocated
 ;;   ]
-;; ]
+;; ]]
 ;; Compiler error: "name Area is already allocated in this scope"
 ;; Use ~@Area for mutable bindings: ~@Area U32.new(1), ~@Area.set(2)
 
 ;; INVALID — name collision with existing type
-;; Point [
+;; measure [Point [
 ;;   broken(:@Self) F64 [
 ;;     @Point F64.new(1.0)               ;; ERROR: Point already exists as a type
 ;;   ]
-;; ]
+;; ]]
 ;; Compiler error: "type Point already exists — cannot create sub-type with same name"
 ;; Exception: same-type binding @Point.new(...) is valid when constructing a Point
 
 ;; INVALID — free function at module scope
 ;; add(@Addition) U32 [ ... ]            ;; ERROR: no free functions
-;; All behavior must be on a type: Addition [ add(:@Self) U32 [ ... ] ]
+;; All behavior must be via trait impl: compute [Addition [ add(:@Self) U32 [ ... ] ]]
 
 ;; INVALID — returning a type that doesn't exist
-;; Point [
+;; measure [Point [
 ;;   broken(:@Self) Nonexistent [ ... ]  ;; ERROR: Nonexistent is not a known type
-;; ]
+;; ]]
 
 ;; INVALID — abbreviation names
 ;; @R Radius.new(...)                    ;; ERROR: single-letter names prohibited
@@ -368,8 +366,8 @@ Point [
 ;; 12. NO FREE FUNCTIONS — all behavior on types
 ;; =============================================================
 ;;
-;; Every method belongs to a type via inherent impl or trait impl.
-;; No free functions exist. Main is the only entry point.
+;; Every method belongs to a type via trait impl.
+;; No free functions exist. No inherent impls. Main is the only entry point.
 ;;
 ;; The delimiter after the return type determines the method form:
 ;;
@@ -382,23 +380,23 @@ Point [
 Addition { Left U32 Right U32 }
 
 ;; Computed method — lunar body
-Addition [
+compute [Addition [
   add(:@Self) U32 [
     ^(@Self.Left + @Self.Right)
   ]
-]
+]]
 
 ;; Matching method — match body
 ;; Returns a domain value, not a String. The decode daemon renders it.
 Quality (Passionate Grounded Intellectual Intuitive)
-Element [
+describe [Element [
   describe(:@Self) Quality (|
     (Fire)  Passionate
     (Earth) Grounded
     (Air)   Intellectual
     (Water) Intuitive
   |)
-]
+]]
 
 
 ;; =============================================================
@@ -410,27 +408,29 @@ Element [
 ;; No ^ needed — each arm is a return.
 
 ;; Single input match
-Element [
+test [Element [
   isFire(:@Self) Bool (|
     (Fire) True
     (_)    False
   |)
+]]
 
-  ;; Or-pattern with |
-  ;; Returns domain value — decode daemon renders "Active" / "Receptive"
-  Polarity (Active Receptive)
+;; Or-pattern with |
+;; Returns domain value — decode daemon renders "Active" / "Receptive"
+Polarity (Active Receptive)
+categorize [Element [
   category(:@Self) Polarity (|
     (Fire | Air)    Active
     (Earth | Water) Receptive
   |)
-]
+]]
 
 ;; Multi-value match — method on Element with Modality param
 ;; Both params are domains so patterns dispatch directly on variants
 ;; Domain for element-modality descriptions
 Temperament (Initiator Sustainer Flowing Deep Builder Thinker)
 
-Element [
+classify [Element [
   classify(:@Self @Modality) Temperament (|
     (Fire Cardinal) Initiator
     (Fire _)        Sustainer
@@ -439,12 +439,12 @@ Element [
     (Earth _)       Builder
     (Air _)         Thinker
   |)
-]
+]]
 
 ;; Arm with computation — [] body when an arm needs work
 ;; NOTE: StdOut is the boundary where domain values become text.
 ;; Methods return domain values; StdOut renders them via decode daemon.
-NatalChart [
+classify [NatalChart [
   classify(:@Self) Temperament (|
     (Fire Cardinal) Initiator
     (Fire _)        Sustainer
@@ -453,19 +453,19 @@ NatalChart [
     (Air _)         Thinker
     (_ _)           Sustainer   ;; default
   |)
-]
+]]
 
 ;; Wildcard
-Option{Sign} [
+unwrap [Option{Sign} [
   unwrapOrDefault(:@Self) Sign (|
     (Some) @Some.value
     (None) Aries
   |)
-]
+]]
 
 ;; Large dispatch table — method on Planet with Sign param
 ;; @Sign infers type Sign (exists). No annotation needed.
-Planet [
+evaluate [Planet [
   dignity(:@Self @Sign) Dignity (|
     (Sun Leo)              Ruler
     (Moon Cancer)          Ruler
@@ -486,7 +486,7 @@ Planet [
     (Moon Scorpio)         Fall
     (_ _)                  Peregrine
   |)
-]
+]]
 
 
 ;; =============================================================
@@ -497,25 +497,25 @@ Planet [
 ;;
 ;; (pattern) result              Commit — match and return (Shen's ->)
 ;; [pattern] result              Backtrack — try, fail = next arm (Shen's <-)
-;; {pattern | @Rest} result      Destructure — split sequence, bind tail
+;; [pattern | @Rest] result      Destructure — split sequence, bind tail
 ;;
 ;; All three mix freely in one matching body.
 ;; Backtrack: if the result expression fails, next arm.
-;; Destructure: if the sequence doesn't match, next arm (backtracks).
+;; Destructure: | inside [] makes it a destructure; without | it's a backtrack.
 ;; The delimiter shape tells you instantly what the arm does.
 
 ;; Depth-first search with backtracking
-State [
+search [State [
   depthFirst(:@Self @Goal Goal @Expand Expand) Bool (|
     [_]   @Self.checkGoal                              ;; try: is this the goal?
     [_]   @Self.expand.depthFirst(@Goal @Expand)       ;; try: go deeper
     [_]   @Self.siblings.depthFirst(@Goal @Expand)     ;; try: go sideways
     (_)   False                                        ;; commit: give up
   |)
-]
+]]
 
 ;; Parser — all arms backtrack (try each parse, fall through on failure)
-Tokens [
+parse [Tokens [
   item(:@Self) Option{Pair{Item Tokens}} (|
     [_] @Self.constDecl
     [_] @Self.mainDecl
@@ -524,7 +524,7 @@ Tokens [
     [_] @Self.traitDecl
     [_] @Self.implBlock
   |)
-]
+]]
 
 
 ;; =============================================================
@@ -539,32 +539,31 @@ Tokens [
 ;;
 ;; (pattern)              Commit arm    — Sol, match and return
 ;; [pattern]              Backtrack arm — Luna, try and fail = next
-;; {pattern | @Rest}      Destructure arm — Saturn, split sequence
+;; [pattern | @Rest]      Destructure arm — Luna with |, split sequence
 ;;
-;; Destructure arms use {} and ALWAYS contain | @Rest.
-;; The {} delimiter tells the parser immediately: this is a
-;; sequence split, not a value match. No lookahead needed.
-;; Destructure arms backtrack on failure like [] arms.
+;; Destructure arms use [] with | inside.
+;; | inside [] makes it a destructure; without | it's a backtrack.
+;; Destructure arms backtrack on failure like plain [] arms.
 
 ;; Token stream parsing with destructuring — Shen-like grammar rules
-Tokens [
+parse [Tokens [
   param(:@Self) Option{Pair{Param Tokens}} (|
-    {Colon At Self  | @Rest}  Some(Pair(BorrowSelf @Rest))
-    {Tilde At Self  | @Rest}  Some(Pair(MutBorrowSelf @Rest))
-    {Colon At @Name | @Rest}  Some(Pair(Borrow(@Name) @Rest))
-    {Tilde At @Name | @Rest}  Some(Pair(MutBorrow(@Name) @Rest))
-    {At @Name @Type | @Rest}  Some(Pair(Named(@Name @Type) @Rest))
-    {At @Name       | @Rest}  Some(Pair(Owned(@Name) @Rest))
+    [Colon At Self  | @Rest]  Some(Pair(BorrowSelf @Rest))
+    [Tilde At Self  | @Rest]  Some(Pair(MutBorrowSelf @Rest))
+    [Colon At @Name | @Rest]  Some(Pair(Borrow(@Name) @Rest))
+    [Tilde At @Name | @Rest]  Some(Pair(MutBorrow(@Name) @Rest))
+    [At @Name @Type | @Rest]  Some(Pair(Named(@Name @Type) @Rest))
+    [At @Name       | @Rest]  Some(Pair(Owned(@Name) @Rest))
   |)
-]
+]]
 
 ;; List head/tail
-Vec{Sign} [
+access [Vec{Sign} [
   first(:@Self) Option{Sign} (|
-    {@Head | _}  Some(@Head)
+    [@Head | _]  Some(@Head)
     (_)           None
   |)
-]
+]]
 
 
 ;; =============================================================
@@ -583,13 +582,13 @@ Negative (F64)
 Zero ()
 Classified (Positive Negative Zero)
 
-F64 [
+classify [F64 [
   classify(:@Self) Classified (|
     [_] Positive(@Self)    ;; backtrack: Positive.new validates > 0
     [_] Negative(@Self)    ;; backtrack: Negative.new validates < 0
     (_) Zero               ;; commit: must be zero
   |)
-]
+]]
 
 
 ;; =============================================================

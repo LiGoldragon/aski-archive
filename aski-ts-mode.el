@@ -75,11 +75,12 @@
      (tail_body "|]" @font-lock-keyword-face)
      ;; Pub — keyword-like
      (pub_decl "Pub" @font-lock-keyword-face)
-     ;; # contract — preprocessor (compile-time constraint)
-     (contract "#" @font-lock-preprocessor-face)
-     ;; Macro delimiters < > — keyword face (transformation boundary)
-     (macro_application "<" @font-lock-keyword-face)
-     (macro_application ">" @font-lock-keyword-face)
+     ;; Grammar rule delimiters < > — preprocessor face (grammar boundary)
+     (grammar_rule "<" @font-lock-preprocessor-face)
+     (grammar_rule ">" @font-lock-preprocessor-face)
+     ;; Grammar ref delimiters < > — preprocessor face
+     (grammar_ref "<" @font-lock-preprocessor-face)
+     (grammar_ref ">" @font-lock-preprocessor-face)
 )
 
    :language 'aski
@@ -99,8 +100,10 @@
      (trait_decl name: (identifier) @font-lock-function-name-face)
      ;; Module — preprocessor face (namespace boundary)
      (module_decl name: (type_identifier) @font-lock-preprocessor-face)
-     ;; Macro application — preprocessor face (transformation)
-     (macro_application (type_identifier) @font-lock-preprocessor-face)
+     ;; Grammar rule name — preprocessor face (grammar definition)
+     (grammar_rule (type_identifier) @font-lock-preprocessor-face)
+     ;; Grammar ref — preprocessor face (non-terminal reference)
+     (grammar_ref (type_identifier) @font-lock-preprocessor-face)
      ;; Alias / refinement — type face (they ARE types)
      (type_alias name: (type_identifier) @font-lock-type-face)
      (refinement_type name: (type_identifier) @font-lock-type-face))
@@ -133,8 +136,7 @@
    '(;; v0.9: no function_def — all methods are in impls
      (trait_method_sig name: (identifier) @font-lock-function-name-face)
      (trait_method_default name: (identifier) @font-lock-function-name-face)
-     (impl_member name: (identifier) @font-lock-function-name-face)
-     (inherent_method name: (identifier) @font-lock-function-name-face))
+     (impl_member name: (identifier) @font-lock-function-name-face))
 
    :language 'aski
    :feature 'property
@@ -198,7 +200,7 @@
    :language 'aski
    :feature 'punctuation
    :override t
-   '(["(" ")" "[" "]" "{" "}" "<" ">" "{|" "|}"] @font-lock-bracket-face
+   '(["(" ")" "[" "]" "{" "}" "{|" "|}"] @font-lock-bracket-face
      ["." "|" "&"] @font-lock-delimiter-face))
   "Font-lock settings for `aski-ts-mode'.")
 
@@ -210,7 +212,6 @@
      ((node-is ")") parent-bol 0)
      ((node-is "]") parent-bol 0)
      ((node-is "}") parent-bol 0)
-     ((node-is ">") parent-bol 0)
      ((node-is "|)") parent-bol 0)
      ((parent-is "domain_decl") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "struct_decl") parent-bol ,aski-ts-mode-indent-offset)
@@ -227,9 +228,8 @@
      ((parent-is "main_block") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "trait_body") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "trait_impl") parent-bol ,aski-ts-mode-indent-offset)
-     ((parent-is "inherent_impl") parent-bol ,aski-ts-mode-indent-offset)
+     ((parent-is "grammar_rule") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "inline_eval") parent-bol ,aski-ts-mode-indent-offset)
-     ((parent-is "macro_application") parent-bol ,aski-ts-mode-indent-offset)
      (no-node parent-bol 0)))
   "Indentation rules for `aski-ts-mode'.")
 
@@ -240,7 +240,7 @@
                 "struct_decl"
                 "trait_decl"
                 "trait_impl"
-                "inherent_impl"
+                "grammar_rule"
                 "main_block"
                 "module_decl"
                 "const_decl"
@@ -254,7 +254,7 @@
     ("Struct" "\\`struct_decl\\'" nil nil)
     ("Trait" "\\`trait_decl\\'" nil nil)
     ("Impl" "\\`trait_impl\\'" nil nil)
-    ("Impl" "\\`inherent_impl\\'" nil nil)
+    ("Grammar" "\\`grammar_rule\\'" nil nil)
     ("Constant" "\\`const_decl\\'" nil nil)
     ("Module" "\\`module_decl\\'" nil nil)
     ("Alias" "\\`type_alias\\'" nil nil))
