@@ -36,12 +36,13 @@
 ;;                                file header: module identity + exports
 ;; []      Luna      Reflection   ALL bodies (function, method),
 ;;                                inline eval, collection construction,
-;;                                backtrack arms, file header: imports
+;;                                backtrack arms, destructure arms [pattern | @Rest],
+;;                                file header: imports
 ;; {}      Saturn    Structure    Struct declaration, generic params+bounds,
-;;                                const values, mutation on types, destructure arms,
+;;                                const values, mutation on types,
 ;;                                file header: compilation constraints
 ;; (||)    Match     Dispatch     Pattern matching, matching function bodies,
-;;                                three arm types: () commit, [] backtrack, {} destructure
+;;                                three arm types: () commit, [] backtrack, [] with | destructure
 ;; [||]    Iteration  Tail-call   Tail-recursive computed bodies [| ... |]
 ;;                                Codegen generates loop — no stack growth
 ;; {||}    Bound     Constraint   Trait bounds: {|display|}, {|a&display|}
@@ -617,14 +618,14 @@ classify [F64 [
 ;; STATUS: SignInput.Raw is String — boundary input from I/O
 SignInput { Raw String }
 
-SignInput [
+parse [SignInput [
   parse(:@Self) Result{Sign ParseError} [
     ^@Self.Raw.parseSign
   ]
-]
+]]
 
 ;; Multi-step with mid-computation match — returns domain value
-NatalChart [
+classify [NatalChart [
   classify(:@Self) Temperament [
     @Element Element.new(@Self.SunSign.element)
     @Modality Modality.new(@Self.SunSign.modality)
@@ -637,7 +638,7 @@ NatalChart [
       (_ _)           Sustainer
     |)
   ]
-]
+]]
 
 
 ;; =============================================================
@@ -691,7 +692,7 @@ NatalChart [
 ;; "While condition" = tail recursion with a base case pattern.
 
 ;; Collection traits — inferred element binding
-Vec{Sign} [
+query [Vec{Sign} [
   firstCardinal(:@Self) Option{Sign} [
     ^@Self.find(@Sign.Modality == Cardinal)
   ]
@@ -699,7 +700,7 @@ Vec{Sign} [
   fireCount(:@Self) U32 [
     ^@Self.count(@Sign.Element == Fire)
   ]
-]
+]]
 
 ;; Tail-recursive iteration — [||] body
 ;; STATUS: implemented — parser + codegen generate loop
@@ -720,35 +721,43 @@ Vec{Sign} [
 Batch { Remaining U32 }
 
 ;; Computed method that tail-calls a matching continuation:
-Batch [
+process [Batch [
   processAll(@Self) Batch [|
     @Result BatchResult.new(@Self.step)
     ^@Result.continueProcess
   |]
-]
+]]
 
 ;; The matching continuation — one arm recurses, one returns:
-BatchResult [
+process [BatchResult [
   continueProcess(@Self) Batch (|
     (Done(@Batch))        @Batch
     (Continue(@Batch))    @Batch.processAll
   |)
-]
+]]
 
 ;; Codegen fuses into: loop { let result = self.step(); match result { Done(b) => return b, Continue(b) => { self = b; continue; } } }
 
 
 ;; =============================================================
-;; 21. TRAIT DECLARATION — solar envelope, lunar content
+;; 21. TRAIT DECLARATION — pure solar parens
 ;; =============================================================
 ;;
-;; traitName ([method signatures])
+;; camelName (
+;;   methodSig1
+;;   methodSig2
+;;   defaultMethod [body]
+;; )
+;;
 ;; Trait names are camelCase — they are verbs (behavior).
-;; Methods without [] = required.
-;; Methods with [] = provided (default impl).
+;; Pure (), no nested [] inside. The parens hold signatures directly.
+;; Methods without [body] = required.
+;; Methods with [body] = provided (default impl, inline).
 
 ;; Simple trait
-classify ([element(:@Self) Element])
+classify (
+  element(:@Self) Element
+)
 
 ;; Trait with default method
 ;; NOTE: traits return domain values, not Strings.
@@ -756,32 +765,36 @@ classify ([element(:@Self) Element])
 ;; toAski is a core trait — every domain auto-implements it.
 ;; The variant relation IS the string table. No String returns needed.
 ;;
-;; toAski ([render(:@Self) Self])     ;; identity — decode daemon resolves
+;; toAski (render(:@Self) Self)     ;; identity — decode daemon resolves
 ;;
 ;; For domain-specific summary, return a domain value:
-summarize ([
+summarize (
   ;; Required — no body
   summary(:@Self) Quality
 
   ;; Provided — has default body (returns same domain)
-  brief(:@Self) Quality [ ^@Self.summary ]
-])
+  brief(:@Self) Quality [^@Self.summary]
+)
 
 
 ;; =============================================================
 ;; 22. SUPERTRAITS
 ;; =============================================================
 ;;
-;; Supertrait list goes in the solar envelope before lunar methods.
+;; Supertrait list goes before the method signatures in the parens.
 
 ;; Single supertrait
-emit (summarize [emit(:@Self)])
+emit (summarize
+  emit(:@Self)
+)
 
 ;; Multiple supertraits
-describe (summarize classify [describe(:@Self) Quality])
+describe (summarize classify
+  describe(:@Self) Quality
+)
 
 ;; Composition only — no additional methods
-report (summarize classify emit [])
+report (summarize classify emit)
 
 
 ;; =============================================================
@@ -801,21 +814,30 @@ report (summarize classify emit [])
 
 
 ;; =============================================================
-;; 24. TRAIT IMPL — trait gathers its reflections
+;; 24. TRAIT IMPL — camelName [Type [methods]]
 ;; =============================================================
 ;;
-;; traitName [Type [methods]]
+;; camelName [Type [
+;;   method1(:@Self) ReturnType [body]
+;;   method2(:@Self) ReturnType (| arms |)
+;; ]]
+;;
+;; camelCase name + Luna brackets. The trait gathers its reflections.
 
-classify [Point [element(:@Self) Element [
-  @IsPositive Bool.new([@Self.X > 0.0])
-  ^(| @IsPositive
-    (True)  Fire
-    (False) Water
-  |)
-]]]
+classify [Point [
+  element(:@Self) Element [
+    @IsPositive Bool.new([@Self.X > 0.0])
+    ^(| @IsPositive
+      (True)  Fire
+      (False) Water
+    |)
+  ]
+]]
 
 ;; Impl can override defaults or just implement required
-summarize [Sign [summary(:@Self) Quality [ ^Passionate ]]]
+summarize [Sign [
+  summary(:@Self) Quality [^Passionate]
+]]
 ;; brief uses its default
 
 
@@ -836,12 +858,16 @@ describe [{|summarize&classify|} [describe(:@Self) Quality [
 
 
 ;; =============================================================
-;; 26. INHERENT IMPL
+;; 26. NO INHERENT IMPLS — all behavior uses named traits
 ;; =============================================================
 ;;
-;; Type [methods]
+;; There is no PascalName [methods] syntax. ALL methods belong to
+;; a named trait: camelName [Type [methods]].
+;; The old inherent impl Point [distance(...)] becomes
+;; measure [Point [distance(...)]] — the trait name describes
+;; what the method group does.
 
-Point [
+transform [Point [
   translate(:@Self @DX F64 @DY F64) Self [
     ^Point(X([@Self.X + @DX]) Y([@Self.Y + @DY]))
   ]
@@ -849,13 +875,15 @@ Point [
   scale(:@Self @Factor F64) Self [
     ^Point(X([@Self.X * @Factor]) Y([@Self.Y * @Factor]))
   ]
+]]
 
+measure [Point [
   distance(:@Self @Other Point) F64 [
     @DeltaX F64.new([(@Self.X - @Other.X) * (@Self.X - @Other.X)])
     @DeltaY F64.new([(@Self.Y - @Other.Y) * (@Self.Y - @Other.Y)])
     ^[@DeltaX + @DeltaY].sqrt
   ]
-]
+]]
 
 
 ;; =============================================================
@@ -906,7 +934,7 @@ Vec{|sort&summarize|} [
 ;;   {|a&display|} {|b&convert|} [...] — two bounded params, no separate block
 
 ;; Impl on generic instantiation
-Vec{Sign} [
+query [Vec{Sign} [
   fireCount(:@Self) U32 [
     ^@Self.filter(@Sign.Element == Fire).len
   ]
@@ -914,7 +942,7 @@ Vec{Sign} [
   cardinalSigns(:@Self) Vec{Sign} [
     ^@Self.filter(@Sign.Modality == Cardinal)
   ]
-]
+]]
 
 
 ;; =============================================================
@@ -938,7 +966,7 @@ Message {
 
 ;; In methods — :@Type already names the origin
 ;; The borrow's lifetime IS the input type
-Pair{String} [
+compare [Pair{String} [
   longest(:@Self) String [
     @Longer Bool.new([@Self.First.len > @Self.Second.len])
     ^(| @Longer
@@ -946,7 +974,7 @@ Pair{String} [
       (False) @Self.Second
     |)
   ]
-]
+]]
 
 
 ;; =============================================================
@@ -959,17 +987,19 @@ Pair{String} [
 ;; Copy types (U32, F64, Bool, domains) — move is trivially a copy.
 
 ;; Move — method consumes the String
-String [
+examine [String [
   process(@Self) Bool [ ^@Self.len > 0 ]
 
   ;; Shared borrow — caller keeps the value
   inspect(:@Self) Bool [ ^@Self.len > 0 ]
+]]
 
-  ;; Mutable borrow — exclusive access, caller keeps ownership
+;; Mutable borrow — exclusive access, caller keeps ownership
+mutate [String [
   appendSuffix(~@Self @Suffix String) [
     ~@Self.push(@Suffix)
   ]
-]
+]]
 
 
 ;; =============================================================
@@ -980,24 +1010,24 @@ String [
 
 ChartInput { Raw String }
 
-ChartInput [
+parse [ChartInput [
   parse(:@Self) Result{NatalChart ParseError} [
     @Sign Sign.new(@Self.Raw.parseSign?)
     @Element Element.new(@Sign.element)
     ^Ok(NatalChart(SunSign(@Sign) MoonSign(Cancer) Rising(Libra)))
   ]
-]
+]]
 
 ;; Chained ?
 WorldSource { AgentSource String StoreSource String }
 
-WorldSource [
+build [WorldSource [
   build(:@Self) Result{World Error} [
     @Agent Agent.new(@Self.AgentSource.parseAgent?)
     @Store Store.new(@Self.StoreSource.parseStore?)
     ^Ok(World(@Agent @Store))
   ]
-]
+]]
 
 
 ;; =============================================================
@@ -1008,16 +1038,16 @@ WorldSource [
 ;; Negation is a method.
 
 ;; Boolean negation
-Element [
+test [Element [
   isNotFire(:@Self) Bool [
     ^@Self.equals(Fire).not
   ]
-]
+]]
 
 ;; Arithmetic negation
-F64 [
+compute [F64 [
   negate(:@Self) F64 [ ^@Self.neg ]
-]
+]]
 
 
 ;; =============================================================
@@ -1085,7 +1115,7 @@ Main [
 ;; ~@ declares a mutable binding — can be updated with ~@Name.set(value)
 FibState { Current U64 Next U64 Remaining U32 }
 
-FibState [
+generate [FibState [
   ;; Each call yields Current, then recurses with shifted state
   generate(@Self) Iterator{U64} (|
     (Remaining(0))  #@Self.Current    ;; base case: yield last, stop
@@ -1099,7 +1129,7 @@ FibState [
       ^@Next.generate                 ;; tail-recurse with new state
     ]
   |)
-]
+]]
 
 ;; Usage:
 ;; @Fib FibState.new(Current(0) Next(1) Remaining(10))
@@ -1114,8 +1144,10 @@ FibState [
 ;;
 ;; Bare PascalCase name in the trait body = associated type.
 
-iterate ([Item
-          next(~@Self) Option{Item}])
+iterate (
+  Item
+  next(~@Self) Option{Item}
+)
 
 ;; Impl provides the concrete type
 iterate [SignIterator [Item Sign
@@ -1127,9 +1159,11 @@ iterate [SignIterator [Item Sign
 ;; =============================================================
 ;; STATUS: spec-only — parsed but codegen not implemented
 
-bound ([!Max U32
-        !Min U32
-        clamp(:@Self) Self])
+bound (
+  !Max U32
+  !Min U32
+  clamp(:@Self) Self
+)
 
 bound [Degree [!Max U32 {360}
                  !Min U32 {0}
@@ -1299,18 +1333,20 @@ Main [
 ;;
 ;; Same rule as bindings — the name IS the type unless stated otherwise.
 
-Planet [
+evaluate [Planet [
   dignity(:@Self @Sign) Dignity (|
     (Sun Leo)     Ruler
     (_ _)         Peregrine
   |)
+]]
 
-  ;; @Sign infers Sign. No "Sign" annotation needed.
-  ;; @Other Planet creates sub-type Other wrapping Planet:
+;; @Sign infers Sign. No "Sign" annotation needed.
+;; @Other Planet creates sub-type Other wrapping Planet:
+measure [Planet [
   distance(:@Self @Other) F64 [
     ___ ;; @Other is type Planet because we wrote @Other Planet
   ]
-]
+]]
 
 
 ;; =============================================================
@@ -1367,7 +1403,7 @@ Planet [
 ;; ~@Self = mutable borrow, matching Rust's &mut self in drop().
 
 ;; Core trait (in core, not user-written):
-;; drop ([drop(~@Self)])
+;; drop (drop(~@Self))
 
 ;; User impl:
 ;; drop [Connection [drop(~@Self) [
@@ -1392,7 +1428,7 @@ Planet [
 ;;   -  (unary) → neg          !  (unary) → not a thing (! is const prefix)
 
 ;; Core trait (in core):
-;; add ([Output  add(:@Self @Rhs) Output])
+;; add (Output  add(:@Self @Rhs) Output)
 
 ;; User impl:
 add [Point [Output Point
@@ -1420,9 +1456,9 @@ add [Point [Output Point
 ;;                            Libra Scorpio Sagittarius Capricorn Aquarius Pisces]
 
 ;; Slice in method params — :Vec{T} = &[T]:
-;; Vec{Sign} [
+;; access [Vec{Sign} [
 ;;   firstThree(:@Self) :Vec{Sign} [ ^@Self(0..3) ]
-;; ]
+;; ]]
 ;;
 ;; Codegen: :Vec{T} in param/return → &[T]. !Array{N T} → [T; N].
 
@@ -1438,18 +1474,18 @@ add [Point [Output Point
 ;; Destructure:  (X(@Xv) Y(@Yv))
 
 ;; Nested domain destructuring:
-;; Result{Result{Point Error} Error} [
+;; extract [Result{Result{Point Error} Error} [
 ;;   extractX(:@Self) Option{F64} (|
 ;;     (Ok (Ok (X(@Value) _)))    Some(@Value)
 ;;     (_ _)                      None
 ;;   |)
-;; ]
+;; ]]
 
 ;; Struct field value matching — the pattern IS the condition.
 ;; Matching on field values replaces guards:
 Quadrant (NE NW SE SW Origin)
 
-Point [
+locate [Point [
   quadrant(:@Self) Quadrant [
     ;; Compute intermediate values, then match
     @XPos Bool.new(@Self.isPositive)
@@ -1468,7 +1504,7 @@ Point [
     @IsPos Bool.new([@Self.X > 0.0])
     ^@IsPos
   ]
-]
+]]
 
 
 ;; =============================================================
@@ -1507,16 +1543,16 @@ Point [
 ;; 53. | DISAMBIGUATION — or-pattern vs destructure tail
 ;; =============================================================
 ;;
-;; | has two uses, distinguished by delimiter:
+;; | has two uses, distinguished by context:
 ;;
 ;; 1. Inside () commit arms — or-pattern:
 ;;    (Fire | Air) result     bare names = OR
 ;;
-;; 2. Inside {} destructure arms — tail binding:
-;;    {Head | @Rest} result   always has @Rest after |
+;; 2. Inside [] destructure arms — tail binding:
+;;    [Head | @Rest] result   always has @Rest after |
 ;;
-;; These NEVER conflict because they use different delimiters.
-;; () = commit with or-pattern. {} = destructure with tail.
+;; Without |, [] is a backtrack arm. With |, [] is a destructure arm.
+;; () = commit with or-pattern. [] with | = destructure with tail.
 
 
 ;; =============================================================
@@ -1550,7 +1586,7 @@ Point [
 ;; 56. ELIMINATED — no keywords for any of these
 ;; =============================================================
 ;;
-;; fn          -> Type [name(params) Type [body]] or Type [name(params) Type (| arms |)]
+;; fn          -> traitName [Type [name(params) Type [body]]] — all behavior via traits
 ;; free fn     -> does not exist — all behavior on types
 ;; let         -> @Name.new(expr) or @Name Type.new(expr)
 ;; let mut     -> ~@Name.new(expr), update with ~@Name.set(expr)
@@ -1566,7 +1602,7 @@ Point [
 ;; pub         -> () file header lists exports; no Pub() needed
 ;; mod         -> file header: () self, [] imports, {} constraints
 ;; use         -> [] in file header lists imports
-;; impl        -> traitName [Type [methods]]
+;; impl        -> camelName [Type [methods]] — all impls are trait impls
 ;; where       -> removed — & combines bounds inline: {|a&display|} (section 27)
 ;; type        -> top-level PascalCase alias
 ;; mut         -> ~ prefix
@@ -1574,7 +1610,7 @@ Point [
 ;; yield       -> # prefix
 ;; println     -> StdOut singleton
 ;; & for borrow -> : prefix (& is trait combination)
-;; <> generics -> {} for generics; <> is now macro application
+;; <> generics -> {} for generics; <Name> is grammar rule sigil
 ;; anonymous T -> trait name IS the type parameter (display not T)
 ;; ordinal _N  -> named struct inputs
 ;; if guard    -> removed — pattern matching IS the condition
@@ -1585,7 +1621,7 @@ Point [
 ;; String data -> ordinals in types, DB is the string table
 ;; serde/json  -> rkyv binary encoding, aski text is the human form
 ;; Display     -> toAski: decode daemon renders ordinals → aski text at StdOut boundary
-;; trait Foo   -> camelCase verb: traitName ([methods]) (section 21)
+;; trait Foo   -> camelCase verb: traitName (signatures) (section 21)
 ;; v0.9:
 ;; Copy/Clone  -> compiler-inferred from field types (section 46)
 ;; Drop        -> core trait drop, existing trait impl syntax (section 47)
@@ -1597,8 +1633,8 @@ Point [
 ;; struct ..   -> .with auto-Protocol on all structs (section 51)
 ;; list comp   -> removed — collection traits: filter, map, each (section 19)
 ;; closure     -> does not exist — inferred element bindings replace closures
-;; | ambiguity -> () = or-pattern, {} = destructure tail. Different delimiters (section 53)
-;; {} arm      -> destructure arm: {pattern | @Rest} result (section 14, 15)
+;; | ambiguity -> () = or-pattern, [] with | = destructure tail (section 53)
+;; destruct    -> destructure arm: [pattern | @Rest] result — | inside [] (section 14, 15)
 ;; module      -> file header: () identity, [] imports, {} constraints (section 40)
 
 
@@ -1606,22 +1642,21 @@ Point [
 ;; COMPLETE SYMBOL TABLE (v0.9)
 ;; =============================================================
 ;;
-;; DELIMITERS
-;; ()     Sol       Domain, trait envelope, commit arms,
+;; DELIMITERS (six)
+;; ()     Sol       Domain, trait declaration, commit arms,
 ;;                  struct construction (auto), read/query on types,
 ;;                  file header: module identity + exports
 ;; []     Luna      Bodies, inline eval, collection construction,
-;;                  backtrack arms, file header: imports
+;;                  backtrack arms, destructure arms [pattern | @Rest],
+;;                  file header: imports
 ;; {}     Saturn    Struct body, generic params, const values,
-;;                  mutation on types, destructure arms {pattern | @Rest},
+;;                  mutation on types,
 ;;                  file header: compilation constraints
 ;; (||)   Match     Matching function bodies, three arm types:
-;;                  () commit, [] backtrack, {} destructure
+;;                  () commit, [] backtrack, [] with | destructure
 ;; [||]   Iteration Tail-recursive computed bodies [| ... |]
 ;;                  Codegen generates loop — no stack growth
 ;; {||}   Bound     Trait bounds: {|display|}, {|a&display|}
-;; <>     Macro     Macro application: Name<content> (no space)
-;;                  Transforms Surface Aski -> Kernel Aski
 ;;
 ;; SYMBOLS
 ;; .      access    Namespace, method, field, .new() construction
@@ -1639,39 +1674,37 @@ Point [
 ;; ..=    range     Inclusive range
 ;; ...    variadic  Zero or more (Protocol input shapes)
 ;; !      const     Compile-time fixity
-;; < >    compare   Less/greater-than (with space); Name< = macro
+;; < >    compare   Less/greater-than (with space)
+;; <Name> grammar   Grammar rule sigil — declares/references grammar rules
 ;; |      separator Or-pattern, sequence destructure
 ;; ;;     comment   Line comment
 ;; ___    stub      Placeholder for unwritten body
 
 
 ;; =============================================================
-;; 57. MACROS — <> transformation delimiter
+;; 57. GRAMMAR RULES — <Name> sigil
 ;; =============================================================
 ;;
-;; STATUS: spec + grammar only — macro engine not implemented
+;; STATUS: spec-only — grammar rule engine not implemented
 ;;
-;; <> is the transformation delimiter. Used with a NAME prefix:
-;;   Name<content>    NO space = macro application
-;;   Name < expr      WITH space = comparison
+;; <Name> is a name-level sigil for grammar rules.
+;; Like @ for instances and ! for constants.
 ;;
-;; This is the same space-significance pattern as all named delimiters:
-;;   Name(...)   NO space = construction     Name (...)  WITH space = domain decl
-;;   Name[...]   NO space = collection       Name [...]  WITH space = impl body
-;;   Name{...}   NO space = generic params   Name {...}  WITH space = struct decl
-;;   Name<...>   NO space = macro app        Name < ...  WITH space = comparison
+;; <Name> in a declaration = define this rule
+;; <Name> in a pattern = call this rule (non-terminal reference)
 ;;
-;; Macros transform Surface Aski into Kernel Aski.
-;; Grammar rules (Shen-like) are macro definitions.
-;; The macro expander is written in aski (aski-cc).
+;; Grammar rule bodies use [] (Luna = behavior):
 ;;
-;; EXAMPLES (future):
+;; <DomainDecl> [
+;;   [@Name LParen | @Variants RParen | @Rest]
+;;     Parsed(@Name @Variants) @Rest
+;; ]
 ;;
-;;   Grammar<param>
-;;     {Colon At Self | @Rest}    BorrowSelf @Rest
-;;     {Tilde At Self | @Rest}    MutBorrowSelf @Rest
-;;     {At @Name @Type | @Rest}   Named(@Name @Type) @Rest
+;; <Param> [
+;;   [Colon At Self | @Rest]           BorrowSelf @Rest
+;;   [At @Name <Type> | @Rest]         Named(@Name <Type>) @Rest
+;;   [At @Name | @Rest]                Owned(@Name) @Rest
+;; ]
 ;;
-;;   Parse<domainDecl>
-;;     {@Name LParen | @Variants RParen | @Rest}
-;;       Domain(@Name @Variants) @Rest
+;; Rules compose: <Name> inside a pattern calls another rule.
+;; The grammar rule engine transforms Surface Aski into Kernel Aski.
