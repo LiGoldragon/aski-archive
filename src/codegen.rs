@@ -743,7 +743,7 @@ fn gen_matching_body_from_db(
 
         for (_ordinal, patterns, body_expr_id) in arms {
             let tuple_pats: Vec<String> = patterns.iter()
-                .map(|p| emit_pattern_from_db(p, ctx))
+                .map(|p| emit_pattern_from_db(p, ctx, db))
                 .collect();
             let body = if let Some(bid) = body_expr_id {
                 emit_expr_from_db(db, *bid, ctx)?
@@ -758,7 +758,7 @@ fn gen_matching_body_from_db(
 
         for (_ordinal, patterns, body_expr_id) in arms {
             if let Some(pat_str) = patterns.first() {
-                let pat = emit_pattern_from_db(pat_str, ctx);
+                let pat = emit_pattern_from_db(pat_str, ctx, db);
                 let body = if let Some(bid) = body_expr_id {
                     emit_expr_from_db(db, *bid, ctx)?
                 } else {
@@ -1063,7 +1063,11 @@ fn emit_expr_from_db(
                     base
                 };
                 let f = to_snake_case(&field);
-                if is_known_method(&f, db) {
+                // camelCase = verb = method call, PascalCase = noun = field access
+                let is_method = field.starts_with(|c: char| c.is_lowercase())
+                    || is_known_method(&f, db)
+                    || is_known_method(&field, db);
+                if is_method {
                     Ok(format!("{base}.{f}()"))
                 } else {
                     Ok(format!("{base}.{f}"))
@@ -1240,7 +1244,7 @@ fn emit_match_from_db(
 
     for (_ordinal, patterns, body_expr_id) in &arms {
         if let Some(pat_str) = patterns.first() {
-            let pat = emit_pattern_from_db(pat_str, ctx);
+            let pat = emit_pattern_from_db(pat_str, ctx, db);
             let body = if let Some(bid) = body_expr_id {
                 emit_expr_from_db(db, *bid, ctx)?
             } else {
@@ -1255,10 +1259,25 @@ fn emit_match_from_db(
     Ok(result)
 }
 
-fn emit_pattern_from_db(pat_str: &str, ctx: &ExprCtx) -> String {
+fn emit_pattern_from_db(pat_str: &str, ctx: &ExprCtx, db: &DbInstance) -> String {
     let parsed = db::parse_pattern_string(pat_str);
     match parsed {
-        db::ParsedPattern::Variant(name) => ctx.qualify_variant(&name),
+        db::ParsedPattern::Variant(name) => {
+            let qualified = ctx.qualify_variant(&name);
+            // Check if this variant carries data — if so, add (..) wildcard
+            if let Some(domain_name) = ctx.variant_map.get(&name) {
+                if domain_name != "bool" {
+                    if let Ok(variants) = db::query_domain_variants(db, domain_name) {
+                        for (_ord, vname, wraps) in &variants {
+                            if vname == &name && wraps.is_some() {
+                                return format!("{qualified}(..)");
+                            }
+                        }
+                    }
+                }
+            }
+            qualified
+        }
         db::ParsedPattern::Wildcard => "_".to_string(),
         db::ParsedPattern::BoolLit(b) => b.to_string(),
     }

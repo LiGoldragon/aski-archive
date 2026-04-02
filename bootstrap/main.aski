@@ -1,0 +1,8 @@
+(Bootstrap)
+[Token (Token)
+ Tokens (Tokens advance)
+ Ast (NodeKind ParsedItem ParsedVariant ParsedField)]
+
+Main [
+  StdOut "aski bootstrap parser"
+]

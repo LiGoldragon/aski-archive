@@ -1,0 +1,43 @@
+(Tokens Tokens advance skipNewlines)
+[Token (Token)]
+
+;; Tokens — immutable cursor into a token stream.
+;; Uses :@Self (borrow) with clone — the codegen needs to handle
+;; returning self.clone() when return type = Self type.
+
+Tokens { Stream Vec{Token} Pos U32 }
+
+Tokens [
+  advance(:@Self) Tokens [
+    ^@Self.with(Pos([@Self.Pos + 1]))
+  ]
+
+  peek(:@Self) Token [ ___ ]
+
+  atEnd(:@Self) Bool [ ___ ]
+
+  ;; Check if current token is Newline
+  peekIsNewline(:@Self) Bool [
+    ^@Self.peek.checkNewline
+  ]
+
+  ;; Skip newlines — delegates to recursive helper
+  skipNewlines(:@Self) Tokens [
+    ^@Self.doSkipNewlines
+  ]
+
+  ;; Recursive helper — FFI (Rust implements the loop)
+  doSkipNewlines(:@Self) Tokens [ ___ ]
+]
+
+Token [
+  checkNewline(:@Self) Bool (|
+    (Newline) True
+    (_)       False
+  |)
+
+  isPascal(:@Self) Bool (|
+    (PascalIdent) True
+    (_)           False
+  |)
+]
