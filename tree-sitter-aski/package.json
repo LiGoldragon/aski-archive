@@ -1,7 +1,7 @@
 {
   "name": "tree-sitter-aski",
   "version": "0.1.0",
-  "description": "Tree-sitter grammar for the Aski language (v0.7)",
+  "description": "Tree-sitter grammar for the Aski language (v0.9)",
   "main": "bindings/node",
   "keywords": [
     "parser",

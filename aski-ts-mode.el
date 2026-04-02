@@ -6,7 +6,7 @@
 ;; Package-Requires: ((emacs "29.1"))
 
 ;;; Commentary:
-;; Tree-sitter powered major mode for .aski files (v0.8).
+;; Tree-sitter powered major mode for .aski files (v0.9).
 ;; Requires the tree-sitter-aski grammar to be installed.
 ;;
 ;; Install grammar: M-x treesit-install-language-grammar RET aski
@@ -67,7 +67,7 @@
      ;; (| |) match delimiters — keyword face, replaces match/if/for
      (match_expr "(|" @font-lock-keyword-face)
      (match_expr "|)" @font-lock-keyword-face)
-     ;; v0.8: matching method bodies (| |)
+     ;; v0.9: matching method bodies (| |)
      (matching_body "(|" @font-lock-keyword-face)
      (matching_body "|)" @font-lock-keyword-face)
      ;; For-each match
@@ -77,7 +77,7 @@
      (pub_decl "Pub" @font-lock-keyword-face)
      ;; # contract — preprocessor (compile-time constraint)
      (contract "#" @font-lock-preprocessor-face)
-     ;; v0.8: {} per-arm guard — preprocessor (structural constraint)
+     ;; v0.9: {} per-arm guard — preprocessor (structural constraint)
      (arm_guard "{" @font-lock-preprocessor-face)
      (arm_guard "}" @font-lock-preprocessor-face))
 
@@ -109,9 +109,9 @@
      (variant (type_identifier) @font-lock-constant-face)
      ;; Match patterns in inline (| |) are also variants
      (match_arm_pattern (type_identifier) @font-lock-constant-face)
-     ;; v0.8: commit arm patterns
+     ;; v0.9: commit arm patterns
      (commit_arm (type_identifier) @font-lock-constant-face)
-     ;; v0.8: backtrack arm patterns
+     ;; v0.9: backtrack arm patterns
      (backtrack_arm (type_identifier) @font-lock-constant-face))
 
    :language 'aski
@@ -125,7 +125,7 @@
 
    :language 'aski
    :feature 'function
-   '(;; v0.8: no function_def — all methods are in impls
+   '(;; v0.9: no function_def — all methods are in impls
      (trait_method_sig name: (identifier) @font-lock-function-name-face)
      (trait_method_default name: (identifier) @font-lock-function-name-face)
      (impl_member name: (identifier) @font-lock-function-name-face)
@@ -144,15 +144,15 @@
      (instance_ref) @font-lock-variable-use-face
      ;; Parameters — variable-name face (definition site)
      (param (instance_ref) @font-lock-variable-name-face)
-     ;; v0.8: same-type binding — variable-name face (definition site)
+     ;; v0.9: same-type binding — variable-name face (definition site)
      (same_type_new name: (instance_ref) @font-lock-variable-name-face)
-     ;; v0.8: sub-type binding — variable-name face
+     ;; v0.9: sub-type binding — variable-name face
      (sub_type_new name: (instance_ref) @font-lock-variable-name-face)
-     ;; v0.8: mutable binding — variable-name face
+     ;; v0.9: mutable binding — variable-name face
      (mutable_new name: (instance_ref) @font-lock-variable-name-face)
-     ;; v0.8: mutable set — variable-use face
+     ;; v0.9: mutable set — variable-use face
      (mutable_set name: (instance_ref) @font-lock-variable-use-face)
-     ;; v0.8: sub-type declaration — variable-name face
+     ;; v0.9: sub-type declaration — variable-name face
      (sub_type_decl name: (type_identifier) @font-lock-variable-name-face)
      ;; Legacy binding declarations
      (binding_decl name: (instance_ref) @font-lock-variable-name-face)
@@ -186,7 +186,7 @@
      (mutable_borrow_ref "~" @font-lock-keyword-face)
      (instance_ref "@" @font-lock-keyword-face)
      (const_ref "!" @font-lock-keyword-face)
-     ;; v0.8: ~ on mutable bindings
+     ;; v0.9: ~ on mutable bindings
      (mutable_new "~" @font-lock-keyword-face)
      (mutable_set "~" @font-lock-keyword-face))
 
@@ -258,7 +258,7 @@
 
 ;;;###autoload
 (define-derived-mode aski-ts-mode prog-mode "Aski"
-  "Tree-sitter major mode for aski (v0.8)."
+  "Tree-sitter major mode for aski (v0.9)."
   :group 'aski-ts
 
   ;; Comments

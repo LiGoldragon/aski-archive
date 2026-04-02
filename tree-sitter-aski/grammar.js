@@ -443,13 +443,13 @@ module.exports = grammar({
       field('type', $._type),
     )),
 
-    // Legacy v0.7: @Name Type — declare a local binding (kept for compat)
+    // Legacy: @Name Type — declare a local binding (kept for compat)
     binding_decl: $ => prec.dynamic(1, seq(
       field('name', choice($.instance_ref, $.self_ref)),
       field('type', $._type),
     )),
 
-    // Legacy v0.7: @Name.new(expr) — initialize (kept for compat)
+    // Legacy: @Name.new(expr) — initialize (kept for compat)
     binding_init: $ => seq(
       choice($.instance_ref, $.self_ref),
       token.immediate('.'),

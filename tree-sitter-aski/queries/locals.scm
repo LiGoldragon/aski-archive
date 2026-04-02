@@ -1,4 +1,4 @@
-;; Aski v0.7 — scope and local variable tracking
+;; Aski v0.9 — scope and local variable tracking
 
 ;; =============================================================
 ;; Scopes

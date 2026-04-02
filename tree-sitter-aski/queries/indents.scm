@@ -1,4 +1,4 @@
-;; Aski v0.7 — indentation rules
+;; Aski v0.9 — indentation rules
 
 ;; Function/method bodies
 (function_body "[" @indent.begin "]" @indent.end)
