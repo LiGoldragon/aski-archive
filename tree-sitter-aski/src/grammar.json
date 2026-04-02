@@ -60,6 +60,10 @@
         {
           "type": "SYMBOL",
           "name": "delimiter_protocol"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "macro_application"
         }
       ]
     },
@@ -1578,6 +1582,10 @@
         {
           "type": "SYMBOL",
           "name": "index_write_expr"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "macro_application"
         }
       ]
     },
@@ -3017,6 +3025,37 @@
           "value": ")"
         }
       ]
+    },
+    "macro_application": {
+      "type": "PREC",
+      "value": 11,
+      "content": {
+        "type": "SEQ",
+        "members": [
+          {
+            "type": "SYMBOL",
+            "name": "type_identifier"
+          },
+          {
+            "type": "IMMEDIATE_TOKEN",
+            "content": {
+              "type": "STRING",
+              "value": "<"
+            }
+          },
+          {
+            "type": "REPEAT",
+            "content": {
+              "type": "SYMBOL",
+              "name": "_expr"
+            }
+          },
+          {
+            "type": "STRING",
+            "value": ">"
+          }
+        ]
+      }
     },
     "delimiter_protocol": {
       "type": "CHOICE",

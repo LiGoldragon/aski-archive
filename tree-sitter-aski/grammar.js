@@ -73,6 +73,7 @@ module.exports = grammar({
       $.refinement_type,
       $.pub_decl,
       $.delimiter_protocol,
+      $.macro_application,
     ),
 
     // =========================================================
@@ -470,6 +471,7 @@ module.exports = grammar({
       $.range_expr,
       $.index_read_expr,
       $.index_write_expr,
+      $.macro_application,
     ),
 
     _primary_expr: $ => choice(
@@ -830,6 +832,18 @@ module.exports = grammar({
       ),
       ')',
     ),
+
+    // =========================================================
+    // Macro application: Name<content> — no space before <
+    // STATUS: spec + grammar only — macro engine not implemented
+    // =========================================================
+
+    macro_application: $ => prec(PREC.CALL, seq(
+      $.type_identifier,
+      token.immediate('<'),
+      repeat($._expr),
+      '>',
+    )),
 
     // =========================================================
     // Delimiter Protocol: (Type (...) [...]) etc

@@ -77,6 +77,9 @@
      (pub_decl "Pub" @font-lock-keyword-face)
      ;; # contract — preprocessor (compile-time constraint)
      (contract "#" @font-lock-preprocessor-face)
+     ;; Macro delimiters < > — keyword face (transformation boundary)
+     (macro_application "<" @font-lock-keyword-face)
+     (macro_application ">" @font-lock-keyword-face)
 )
 
    :language 'aski
@@ -96,6 +99,8 @@
      (trait_decl name: (identifier) @font-lock-function-name-face)
      ;; Module — preprocessor face (namespace boundary)
      (module_decl name: (type_identifier) @font-lock-preprocessor-face)
+     ;; Macro application — preprocessor face (transformation)
+     (macro_application (type_identifier) @font-lock-preprocessor-face)
      ;; Alias / refinement — type face (they ARE types)
      (type_alias name: (type_identifier) @font-lock-type-face)
      (refinement_type name: (type_identifier) @font-lock-type-face))
@@ -193,7 +198,7 @@
    :language 'aski
    :feature 'punctuation
    :override t
-   '(["(" ")" "[" "]" "{" "}"] @font-lock-bracket-face
+   '(["(" ")" "[" "]" "{" "}" "<" ">"] @font-lock-bracket-face
      ["." "|" "&"] @font-lock-delimiter-face))
   "Font-lock settings for `aski-ts-mode'.")
 
@@ -205,6 +210,7 @@
      ((node-is ")") parent-bol 0)
      ((node-is "]") parent-bol 0)
      ((node-is "}") parent-bol 0)
+     ((node-is ">") parent-bol 0)
      ((node-is "|)") parent-bol 0)
      ((parent-is "domain_decl") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "struct_decl") parent-bol ,aski-ts-mode-indent-offset)
@@ -223,6 +229,7 @@
      ((parent-is "trait_impl") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "inherent_impl") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "inline_eval") parent-bol ,aski-ts-mode-indent-offset)
+     ((parent-is "macro_application") parent-bol ,aski-ts-mode-indent-offset)
      (no-node parent-bol 0)))
   "Indentation rules for `aski-ts-mode'.")
 

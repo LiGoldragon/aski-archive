@@ -1,7 +1,7 @@
 ;; Aski v0.9 — complete syntax specification
 ;;
 ;; Supersedes v0.8. This is the authoritative spec.
-;; v0.9: all Rust gaps bridged — zero new symbols, zero new delimiters.
+;; v0.9: all Rust gaps bridged — zero new symbols. <> allocated for macros.
 ;;
 ;; DESIGN PRINCIPLES:
 ;;   Highest signal-to-noise ratio for both humans and LLMs.
@@ -27,7 +27,7 @@
 
 
 ;; =============================================================
-;; 1. SEVEN DELIMITERS
+;; 1. EIGHT DELIMITERS
 ;; =============================================================
 ;;
 ;; Glyph   Planet    Quality      Usage
@@ -45,7 +45,8 @@
 ;; [||]    Iteration  Tail-call   Tail-recursive computed bodies [| ... |]
 ;;                                Codegen generates loop — no stack growth
 ;; {||}    FREE      (available)  Reserved
-;; <>      FREE      (available)  Reserved
+;; <>      Macro     Transform    Macro application: Name<content> (no space),
+;;                                macro engine: Surface Aski -> Kernel Aski
 
 
 ;; =============================================================
@@ -61,7 +62,7 @@
 ;; $       Interpolation      Sugar for [@X.to_string] inside strings
 ;; ^       Return             Mandatory return prefix
 ;; #       Yield              Partial return (generators)
-;; >       Greater-than       Comparison operator only
+;; < >     Comparison         Less/greater-than (with space); Name< = macro
 ;; '       Lifetime/scope     Named lifetime prefix
 ;; ?       Error propagation  Postfix — propagates Err
 ;; !       Const              Compile-time fixity prefix
@@ -83,7 +84,7 @@
 ;;   Name(...)   Solar Protocol call / struct construction
 ;;   Name[...]   Lunar Protocol call
 ;;   Name{...}   Saturn: generic params / Protocol call
-;;   Name<...>   (available — reserved)
+;;   Name<...>   Macro: transformation / macro application
 ;;
 ;; SPACE SIGNIFICANCE:
 ;;
@@ -1570,7 +1571,7 @@ Point [
 ;; yield       -> # prefix
 ;; println     -> StdOut singleton
 ;; & for borrow -> : prefix (& is trait combination)
-;; <> generics -> {} (freed for future use)
+;; <> generics -> {} for generics; <> is now macro application
 ;; anonymous T -> trait name IS the type parameter (display not T)
 ;; ordinal _N  -> named struct inputs
 ;; if guard    -> removed — pattern matching IS the condition
@@ -1616,7 +1617,8 @@ Point [
 ;; [||]   Iteration Tail-recursive computed bodies [| ... |]
 ;;                  Codegen generates loop — no stack growth
 ;; {||}   FREE      Available
-;; <>     FREE      Available
+;; <>     Macro     Macro application: Name<content> (no space)
+;;                  Transforms Surface Aski -> Kernel Aski
 ;;
 ;; SYMBOLS
 ;; .      access    Namespace, method, field, .new() construction
@@ -1634,7 +1636,39 @@ Point [
 ;; ..=    range     Inclusive range
 ;; ...    variadic  Zero or more (Protocol input shapes)
 ;; !      const     Compile-time fixity
-;; >      greater   Comparison operator (no longer continue)
+;; < >    compare   Less/greater-than (with space); Name< = macro
 ;; |      separator Or-pattern, sequence destructure
 ;; ;;     comment   Line comment
 ;; ___    stub      Placeholder for unwritten body
+
+
+;; =============================================================
+;; 57. MACROS — <> transformation delimiter
+;; =============================================================
+;;
+;; STATUS: spec + grammar only — macro engine not implemented
+;;
+;; <> is the transformation delimiter. Used with a NAME prefix:
+;;   Name<content>    NO space = macro application
+;;   Name < expr      WITH space = comparison
+;;
+;; This is the same space-significance pattern as all named delimiters:
+;;   Name(...)   NO space = construction     Name (...)  WITH space = domain decl
+;;   Name[...]   NO space = collection       Name [...]  WITH space = impl body
+;;   Name{...}   NO space = generic params   Name {...}  WITH space = struct decl
+;;   Name<...>   NO space = macro app        Name < ...  WITH space = comparison
+;;
+;; Macros transform Surface Aski into Kernel Aski.
+;; Grammar rules (Shen-like) are macro definitions.
+;; The macro expander is written in aski (aski-cc).
+;;
+;; EXAMPLES (future):
+;;
+;;   Grammar<param>
+;;     {Colon At Self | @Rest}    BorrowSelf @Rest
+;;     {Tilde At Self | @Rest}    MutBorrowSelf @Rest
+;;     {At @Name @Type | @Rest}   Named(@Name @Type) @Rest
+;;
+;;   Parse<domainDecl>
+;;     {@Name LParen | @Variants RParen | @Rest}
+;;       Domain(@Name @Variants) @Rest
