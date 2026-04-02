@@ -101,6 +101,16 @@
 ;; A trait is a verb (behavior). A domain is a noun (identity).
 ;; No free functions — every verb belongs to a noun.
 ;; Free functions are half-implemented traits.
+;;
+;; CASING DOUBLES THE NAMESPACE — same delimiter, different meaning:
+;;
+;;              ( )            [ ]              { }
+;; Pascal    domain          (free)           struct
+;; camel     trait sig       trait impl       (free)
+;;
+;; PascalName (variants) = domain declaration
+;; camelName (signatures) = trait declaration
+;; camelName [Type [methods]] = trait implementation (the only impl form)
 
 
 ;; =============================================================
@@ -572,7 +582,7 @@ access [Vec{Sign} [
 ;; =============================================================
 ;;
 ;; Guards were {} after the result expression. Removed because:
-;; - {} is now destructure arms — no double duty
+;; - [] with | handles destructure — no need for guard syntax
 ;; - Conditions are expressed through pattern matching on values
 ;; - If everything is typed, the pattern IS the condition
 ;;
@@ -803,7 +813,6 @@ report (summarize classify emit)
 ;;
 ;; & auto-creates a compound type.
 
-;; In generic bounds — method on the compound type
 ;; In generic bounds — method on the compound type
 ;; Returns a domain value, not a string concatenation
 {|summarize&classify|} [
@@ -1536,7 +1545,7 @@ locate [Point [
 ;;   @Signs.map(@Sign.Element)                ;; was [| @Signs @Sign.Element |]
 ;;   @Signs.filter(...).map(...)              ;; was [| @Signs expr {guard} |]
 ;;
-;; [||] delimiter pair is now FREE for future use.
+;; [||] is now the Iteration delimiter for tail-recursive bodies (section 20).
 
 
 ;; =============================================================
@@ -1696,8 +1705,8 @@ locate [Point [
 ;; Grammar rule bodies use [] (Luna = behavior):
 ;;
 ;; <DomainDecl> [
-;;   [@Name LParen | @Variants RParen | @Rest]
-;;     Parsed(@Name @Variants) @Rest
+;;   [<Name> LParen | @Variants RParen | @Rest]
+;;     Parsed(<Name> @Variants) @Rest
 ;; ]
 ;;
 ;; <Param> [
