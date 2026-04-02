@@ -1,12 +1,23 @@
 (Tokens Tokens advance skipNewlines)
 [Token (Token)]
 
+;; Tokens — immutable cursor into a token stream.
+;; Observe = borrow (:@Self). Transform = move (@Self).
+;; No FFI stubs — peek and atEnd are pure aski.
+
 Tokens { Stream Vec{Token} Pos U32 }
 
 Tokens [
   ;; === OBSERVE — borrow ===
-  peek(:@Self) Token [ ___ ]
-  atEnd(:@Self) Bool [ ___ ]
+
+  atEnd(:@Self) Bool [
+    ^(@Self.Pos >= @Self.Stream.len)
+  ]
+
+  peek(:@Self) Token [
+    ^@Self.Stream.get(@Self.Pos)
+  ]
+
   peekIsNewline(:@Self) Bool [ ^@Self.peek.checkNewline ]
   peekIsLParen(:@Self) Bool [ ^@Self.peek.isLParen ]
   peekIsRParen(:@Self) Bool [ ^@Self.peek.isRParen ]

@@ -3,6 +3,22 @@
 //! Primary path: source -> parse -> AST -> insert into CozoDB -> query CozoDB -> generate Rust
 //! No free functions — all behavior is methods on types.
 //! Trait names are camelCase in aski, PascalCase in Rust — codegen converts.
+//!
+//! ## `usize` in generated code
+//!
+//! Aski's type system is fixed-size only: U8, U16, U32, U64, I64, F64.
+//! No platform-dependent types exist in the language, the binary format,
+//! or the rkyv serialization layer.
+//!
+//! However, Rust's Vec uses `usize` for indexing (pointer arithmetic).
+//! The codegen emits `as usize` in two places:
+//!   - Vec `.get()` arguments: `vec.get(pos as usize)`
+//!   - Vec `.len()` comparisons: `(pos as usize) >= vec.len()`
+//!
+//! This is an **ephemeral runtime detail** — the `usize` value exists only
+//! as a CPU register during pointer arithmetic. It is never stored in a
+//! field, never serialized by rkyv, never hashed, and never visible to
+//! the aski programmer. It is equivalent to a CPU instruction, not a type.
 
 use std::collections::HashMap;
 
@@ -1068,7 +1084,13 @@ fn emit_expr_from_db(
                     || is_known_method(&f, db)
                     || is_known_method(&field, db);
                 if is_method {
-                    Ok(format!("{base}.{f}()"))
+                    // Vec .len() returns usize — cast to u32 for aski's fixed-size types.
+                    // Ephemeral usize — see module doc for rationale.
+                    if f == "len" {
+                        Ok(format!("({base}.{f}() as u32)"))
+                    } else {
+                        Ok(format!("{base}.{f}()"))
+                    }
                 } else {
                     Ok(format!("{base}.{f}"))
                 }
@@ -1180,6 +1202,14 @@ fn emit_expr_from_db(
             }
 
             let snake = to_snake_case(&method);
+
+            // Vec indexing: .get(u32) → .get(u32 as usize)
+            // Ephemeral usize — see module doc for rationale.
+            if snake == "get" && children.len() == 2 {
+                let arg = emit_expr_from_db(db, children[1].0, ctx)?;
+                return Ok(format!("{base}.get({arg} as usize).unwrap().clone()"));
+            }
+
             let mut args = Vec::new();
             for (child_id, _kind, _ord, _val) in children.iter().skip(1) {
                 let arg = emit_expr_from_db(db, *child_id, ctx)?;
