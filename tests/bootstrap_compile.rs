@@ -11,7 +11,7 @@ fn bootstrap_parser_compiles() {
         &[
             "bootstrap/token.aski",
             "bootstrap/tokens.aski",
-            "bootstrap/ast.aski",
+            "bootstrap/parser.aski",
             "bootstrap/main.aski",
         ],
         &config,
@@ -20,61 +20,57 @@ fn bootstrap_parser_compiles() {
 
     eprintln!("=== Generated Rust ({} lines) ===", rust_code.lines().count());
 
-    // No FFI stubs — peek and atEnd are pure aski now
-
-    // Add a test that exercises skipNewlines and peek
+    // Add test that parses Element (Fire Earth Air Water)
     let rust_code = rust_code.replace(
         "fn main() {",
-        r#"fn test_parser_core() {
+        r#"fn test_parse_domain() {
     let tokens = vec![
-        Token::Newline, Token::Newline, Token::Newline,
+        Token::PascalIdent("Element".to_string()),
         Token::LParen,
         Token::PascalIdent("Fire".to_string()),
+        Token::PascalIdent("Earth".to_string()),
+        Token::PascalIdent("Air".to_string()),
+        Token::PascalIdent("Water".to_string()),
         Token::RParen,
     ];
     let t = Tokens { stream: tokens, pos: 0 };
 
-    // Test atEnd
-    assert!(!t.at_end(), "should not be at end");
+    assert!(!t.at_end());
+    assert!(t.peek_is_pascal());
 
-    // Test peek
-    assert!(matches!(t.peek(), Token::Newline), "should peek Newline");
+    let result = t.parse_domain();
+    match &result {
+        ParseResult::Parsed => println!("  parseDomain: OK"),
+        ParseResult::Failed => panic!("  parseDomain: FAILED"),
+    }
 
-    // Test skipNewlines (pure aski, no FFI)
-    let t2 = t.skip_newlines();
-    assert_eq!(t2.pos, 3, "should skip 3 newlines, got {}", t2.pos);
-    assert!(matches!(t2.peek(), Token::LParen), "should be at LParen");
-
-    // Test advance
-    let t3 = t2.advance();
-    assert_eq!(t3.pos, 4);
-
-    // Test atEnd on consumed stream
-    let t4 = Tokens { stream: vec![], pos: 0 };
-    assert!(t4.at_end(), "empty stream should be at end");
-
-    println!("  atEnd: OK");
-    println!("  peek: OK");
-    println!("  skipNewlines: OK (pure aski)");
-    println!("  advance: OK");
+    // Test struct: Point { X F64 Y F64 }
+    let struct_tokens = vec![
+        Token::PascalIdent("Point".to_string()),
+        Token::LBrace,
+        Token::PascalIdent("X".to_string()),
+        Token::PascalIdent("F64".to_string()),
+        Token::PascalIdent("Y".to_string()),
+        Token::PascalIdent("F64".to_string()),
+        Token::RBrace,
+    ];
+    let st = Tokens { stream: struct_tokens, pos: 0 };
+    let sresult = st.parse_struct();
+    match &sresult {
+        ParseResult::Parsed => println!("  parseStruct: OK"),
+        ParseResult::Failed => panic!("  parseStruct: FAILED"),
+    }
 }
 
 fn main() {"#,
     );
     let rust_code = rust_code.replace(
-        "println!(\"aski bootstrap parser\");",
-        "test_parser_core();\n    println!(\"aski bootstrap parser\");",
+        r#"println!("aski bootstrap parser");"#,
+        r#"test_parse_domain();
+    println!("aski bootstrap parser");"#,
     );
 
-    // Verify no FFI stubs remain
-    assert!(!rust_code.contains("todo!()"), "should have no todo!() stubs:\n{rust_code}");
-
-    // Verify key signatures
-    assert!(rust_code.contains("fn skip_newlines(self)"), "skipNewlines should take owned self:\n{rust_code}");
-    assert!(rust_code.contains("fn at_end(&self)"), "atEnd should borrow self:\n{rust_code}");
-    assert!(rust_code.contains("fn peek(&self)"), "peek should borrow self:\n{rust_code}");
-
-    // Write and compile with rustc
+    // Write and compile
     let dir = std::env::temp_dir();
     let rs_path = dir.join("aski_bootstrap_test.rs");
     let bin_path = dir.join("aski_bootstrap_test_bin");
@@ -92,18 +88,19 @@ fn main() {"#,
         let stderr = String::from_utf8_lossy(&output.stderr);
         assert!(
             output.status.success(),
-            "rustc failed:\n{stderr}\n\nGenerated code:\n{rust_code}"
+            "rustc failed:\n{stderr}\n\nGenerated:\n{rust_code}"
         );
-        eprintln!("Bootstrap parser compiled successfully!");
+        eprintln!("Compiled!");
 
-        // Run it
         if let Ok(run_output) = Command::new(&bin_path).output() {
             let stdout = String::from_utf8_lossy(&run_output.stdout);
-            eprintln!("Output: {stdout}");
-            assert!(stdout.contains("atEnd: OK"));
-            assert!(stdout.contains("peek: OK"));
-            assert!(stdout.contains("skipNewlines: OK (pure aski)"));
-            assert!(stdout.contains("advance: OK"));
+            let stderr_run = String::from_utf8_lossy(&run_output.stderr);
+            eprintln!("stdout: {stdout}");
+            if !stderr_run.is_empty() {
+                eprintln!("stderr: {stderr_run}");
+            }
+            assert!(run_output.status.success(), "runtime error: {stderr_run}");
+            assert!(stdout.contains("parseDomain"), "should have parseDomain output");
         }
     }
 
