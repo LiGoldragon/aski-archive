@@ -1,33 +1,38 @@
 (Tokens Tokens advance skipNewlines)
 [Token (Token)]
 
-;; Tokens — immutable cursor into a token stream.
-;; Uses :@Self (borrow) with clone — the codegen needs to handle
-;; returning self.clone() when return type = Self type.
-
 Tokens { Stream Vec{Token} Pos U32 }
 
 Tokens [
-  advance(:@Self) Tokens [
+  ;; === OBSERVE — borrow ===
+  peek(:@Self) Token [ ___ ]
+  atEnd(:@Self) Bool [ ___ ]
+  peekIsNewline(:@Self) Bool [ ^@Self.peek.checkNewline ]
+  peekIsLParen(:@Self) Bool [ ^@Self.peek.isLParen ]
+  peekIsRParen(:@Self) Bool [ ^@Self.peek.isRParen ]
+  peekIsPascal(:@Self) Bool [ ^@Self.peek.isPascal ]
+
+  ;; === TRANSFORM — move ===
+
+  advance(@Self) Tokens [
     ^@Self.with(Pos([@Self.Pos + 1]))
   ]
 
-  peek(:@Self) Token [ ___ ]
-
-  atEnd(:@Self) Bool [ ___ ]
-
-  ;; Check if current token is Newline
-  peekIsNewline(:@Self) Bool [
-    ^@Self.peek.checkNewline
+  skipNewlines(@Self) Tokens [
+    @Done Bool.new(@Self.atEnd)
+    ^(| @Done
+      (True) @Self
+      (False) @Self.skipOneNewline
+    |)
   ]
 
-  ;; Skip newlines — delegates to recursive helper
-  skipNewlines(:@Self) Tokens [
-    ^@Self.doSkipNewlines
+  skipOneNewline(@Self) Tokens [
+    @IsNl Bool.new(@Self.peekIsNewline)
+    ^(| @IsNl
+      (True)  @Self.advance.skipNewlines
+      (False) @Self
+    |)
   ]
-
-  ;; Recursive helper — FFI (Rust implements the loop)
-  doSkipNewlines(:@Self) Tokens [ ___ ]
 ]
 
 Token [
@@ -39,5 +44,15 @@ Token [
   isPascal(:@Self) Bool (|
     (PascalIdent) True
     (_)           False
+  |)
+
+  isLParen(:@Self) Bool (|
+    (LParen) True
+    (_)      False
+  |)
+
+  isRParen(:@Self) Bool (|
+    (RParen) True
+    (_)      False
   |)
 ]
