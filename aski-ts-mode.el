@@ -198,7 +198,7 @@
    :language 'aski
    :feature 'punctuation
    :override t
-   '(["(" ")" "[" "]" "{" "}" "<" ">"] @font-lock-bracket-face
+   '(["(" ")" "[" "]" "{" "}" "<" ">" "{|" "|}"] @font-lock-bracket-face
      ["." "|" "&"] @font-lock-delimiter-face))
   "Font-lock settings for `aski-ts-mode'.")
 

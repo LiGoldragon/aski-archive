@@ -193,8 +193,8 @@ module.exports = grammar({
     // :Type — borrowed type in struct fields
     borrow_type: $ => seq(':', $._type),
 
-    // {@Trait} or {@Trait&Other}
-    trait_bound_type: $ => seq('{', $.trait_bound, '}'),
+    // {|trait|} or {|trait&other|}
+    trait_bound_type: $ => seq('{|', $.trait_bound, '|}'),
 
     // trait or trait&other — trait names are camelCase verbs, no @ prefix
     trait_bound: $ => seq(

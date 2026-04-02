@@ -44,7 +44,7 @@
 ;;                                three arm types: () commit, [] backtrack, {} destructure
 ;; [||]    Iteration  Tail-call   Tail-recursive computed bodies [| ... |]
 ;;                                Codegen generates loop — no stack growth
-;; {||}    FREE      (available)  Reserved
+;; {||}    Bound     Constraint   Trait bounds: {|display|}, {|a&display|}
 ;; <>      Macro     Transform    Macro application: Name<content> (no space),
 ;;                                macro engine: Surface Aski -> Kernel Aski
 
@@ -794,7 +794,7 @@ report (summarize classify emit [])
 ;; In generic bounds — method on the compound type
 ;; In generic bounds — method on the compound type
 ;; Returns a domain value, not a string concatenation
-{summarize&classify} [
+{|summarize&classify|} [
   report(:@Self) Quality [
     ^@Self.summary
   ]
@@ -825,13 +825,13 @@ summarize [Sign [summary(:@Self) Quality [ ^Passionate ]]]
 ;; =============================================================
 ;;
 ;; Trait impl where the type is a generic parameter.
-;; {trait} in the type position.
+;; {|trait|} in the type position.
 
 ;; Any type with summarize gets emit
-emit [{summarize} [emit(:@Self) [ StdOut @Self.summary ]]]
+emit [{|summarize|} [emit(:@Self) [ StdOut @Self.summary ]]]
 
 ;; Blanket with multiple bounds
-describe [{summarize&classify} [describe(:@Self) Quality [
+describe [{|summarize&classify|} [describe(:@Self) Quality [
   ^@Self.summary
 ]]]
 
@@ -860,28 +860,32 @@ Point [
 
 
 ;; =============================================================
-;; 27. GENERICS — {} with trait name as type param
+;; 27. GENERICS — {| |} trait-bound delimiter
 ;; =============================================================
-;; STATUS: implemented — parser + codegen handle basic generics
+;; STATUS: implemented — lexer + parser + codegen handle trait bounds
 ;;
 ;; No anonymous T. The trait name IS the type parameter.
 ;; trait in generic position = "any type implementing trait."
 ;; Trait names are camelCase — they are verbs.
 ;; No @ on trait bounds — @ is for instances only.
 ;;
+;; {| |} is the trait-bound delimiter (Saturn + pipes = constrained flow).
+;; {} remains for struct bodies, generic params, const values, mutation.
+;; {| |} is exclusively for trait bounds — no overloading.
+;;
 ;; WHERE CLAUSE REMOVED:
 ;; Bounds are expressed inline via & combination.
-;; {a&display} means "type param a that implements display."
-;; Multiple params: {a&display} {b&convert} [...]
+;; {|a&display|} means "type param a that implements display."
+;; Multiple params: {|a&display|} {|b&convert|} [...]
 ;; No separate constraint block needed.
 
 ;; Simple — single bound (method on the generic)
-{summarize} [
+{|summarize|} [
   report(:@Self) Quality [ ^@Self.summary ]
 ]
 
 ;; Multiple bounds via &
-Vec{sort&summarize} [
+Vec{|sort&summarize|} [
   sortAndReport(:@Self) Vec{Quality} [
     ^@Self.sort.map(sort&summarize.summary)
   ]
@@ -890,17 +894,17 @@ Vec{sort&summarize} [
 ;; Multiple bounds — & combines traits. No where clause.
 ;; a&display means "any type implementing both a and display."
 ;; b&convert means "any type implementing convert."
-{a&display} [
-  convertTo{b&convert} (:@Self) b&convert [
-    ^b&convert.from(@Self)
+{|a&display|} [
+  convertTo{|b&convert|} (:@Self) {|b&convert|} [
+    ^{|b&convert|}.from(@Self)
   ]
 ]
 ;;
 ;; WHERE CLAUSE REMOVED. The & combination replaces it entirely:
 ;;   Old: {a} {a display} [...] — separate constraint block
-;;   New: {a&display} [...] — bounds are inline with the type param
+;;   New: {|a&display|} [...] — bounds are inline with the type param
 ;; If you need N independent type params, each carries its own bounds:
-;;   {a&display} {b&convert} [...] — two bounded params, no separate block
+;;   {|a&display|} {|b&convert|} [...] — two bounded params, no separate block
 
 ;; Impl on generic instantiation
 Vec{Sign} [
@@ -1564,7 +1568,7 @@ Point [
 ;; mod         -> file header: () self, [] imports, {} constraints
 ;; use         -> [] in file header lists imports
 ;; impl        -> traitName [Type [methods]]
-;; where       -> removed — & combines bounds inline: {a&display} (section 27)
+;; where       -> removed — & combines bounds inline: {|a&display|} (section 27)
 ;; type        -> top-level PascalCase alias
 ;; mut         -> ~ prefix
 ;; async/await -> everything async by default
@@ -1616,7 +1620,7 @@ Point [
 ;;                  () commit, [] backtrack, {} destructure
 ;; [||]   Iteration Tail-recursive computed bodies [| ... |]
 ;;                  Codegen generates loop — no stack growth
-;; {||}   FREE      Available
+;; {||}   Bound     Trait bounds: {|display|}, {|a&display|}
 ;; <>     Macro     Macro application: Name<content> (no space)
 ;;                  Transforms Surface Aski -> Kernel Aski
 ;;
