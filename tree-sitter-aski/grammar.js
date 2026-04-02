@@ -40,7 +40,6 @@ module.exports = grammar({
     [$.trait_method_sig, $.trait_method_default],
     [$.impl_member],
     [$.struct_construction_arg],
-    [$.where_clause],
     [$.sub_type_decl, $._primary_expr],
     [$.sub_type_new, $.same_type_new],
     [$.sub_type_new, $._primary_expr],
@@ -55,6 +54,7 @@ module.exports = grammar({
     [$._arm_pattern, $._primary_expr],
     [$._arm_pattern, $.sub_type_decl, $._primary_expr],
     [$._arm_pattern, $.sub_type_new, $.binding_decl, $._primary_expr],
+    [$.type_alias, $.refinement_type],
   ],
 
   rules: {
@@ -201,9 +201,6 @@ module.exports = grammar({
       repeat(seq('&', $.identifier)),
     ),
 
-    // [inputs | ReturnType] — closure type signature
-    closure_type: $ => seq('[', repeat($._type), '|', $._type, ']'),
-
     // =========================================================
     // Generic parameters: {T} or {T U} or {T} {constraints}
     // =========================================================
@@ -211,13 +208,6 @@ module.exports = grammar({
     generic_params: $ => seq(
       token.immediate('{'),
       repeat1(choice($.trait_bound, $.type_identifier)),
-      optional($.where_clause),
-      '}',
-    ),
-
-    where_clause: $ => seq(
-      '{',
-      repeat1(seq($.trait_bound, repeat1($._type))),
       '}',
     ),
 
@@ -305,7 +295,7 @@ module.exports = grammar({
     ),
 
     // =========================================================
-    // Function: name(params) ReturnType #contract [body] #contract
+    // Function: name(params) ReturnType [body]
     // Also: name{T}(params) ReturnType [body]
     // =========================================================
 
@@ -314,9 +304,7 @@ module.exports = grammar({
       optional($.generic_params),
       $.param_list,
       optional(field('return_type', $._type)),
-      repeat($.contract),
       $.function_body,
-      repeat($.contract),
     )),
 
     function_body: $ => seq('[', repeat($._statement), ']'),
@@ -327,39 +315,33 @@ module.exports = grammar({
     // Method body: either computed [...] or matching (| ... |)
     _method_body: $ => choice($.matching_body, $.function_body),
 
-    // Match method arm: commit (patterns) or backtrack [patterns]
-    match_method_arm: $ => choice($.commit_arm, $.backtrack_arm),
+    // Match method arm: commit (patterns), backtrack [patterns], or destructure {patterns}
+    match_method_arm: $ => choice($.commit_arm, $.backtrack_arm, $.destructure_arm),
 
-    // (patterns) result {guard?}
+    // (patterns) result
     commit_arm: $ => seq(
       '(',
       repeat1($._arm_pattern),
       ')',
       $._expr,
-      optional($.arm_guard),
     ),
 
-    // [patterns] result {guard?}
+    // [patterns] result
     backtrack_arm: $ => seq(
       '[',
       repeat1($._arm_pattern),
       ']',
       $._expr,
-      optional($.arm_guard),
     ),
 
-    // {guard_expr} — Saturnian gate on an arm
-    arm_guard: $ => seq('{', $._expr, '}'),
-
-    // v0.9: [||] comprehension — declarative iteration
-    // [| @Source expr {guard} |]
-    // Element binding inferred from source type. Last expr before guard = output.
-    comprehension: $ => seq(
-      '[|',
-      $._expr,                        // source
-      optional($._expr),              // output expression (map)
-      optional($.arm_guard),          // filter guard
-      '|]',
+    // {pattern | @Rest} result — Saturn, split sequence
+    destructure_arm: $ => seq(
+      '{',
+      repeat1($._arm_pattern),
+      '|',
+      $.instance_ref,
+      '}',
+      $._expr,
     ),
 
     // Patterns inside match arms
@@ -387,9 +369,6 @@ module.exports = grammar({
       $.yield_expr,
       $.stdout_expr,
       $.stderr_expr,
-      $.for_each_expr,
-      $.loop_expr,
-      $.labeled_loop,
       $._expr,
     ),
 
@@ -462,8 +441,8 @@ module.exports = grammar({
     // ^expr
     return_expr: $ => prec.right(PREC.RETURN, seq('^', $._expr)),
 
-    // >expr
-    yield_expr: $ => prec.right(PREC.RETURN, seq('>', $._expr)),
+    // #expr
+    yield_expr: $ => prec.right(PREC.RETURN, seq('#', $._expr)),
 
     // StdOut expr
     stdout_expr: $ => seq('StdOut', $._expr),
@@ -506,9 +485,6 @@ module.exports = grammar({
       $.wildcard,
       $.paren_expr,
       $.collection_construction,
-      $.break_expr,
-      $.continue_expr,
-      $.comprehension,
     ),
 
     paren_expr: $ => seq('(', $._expr, ')'),
@@ -690,53 +666,6 @@ module.exports = grammar({
       $.stdout_expr,
       $.stderr_expr,
     ),
-
-    // =========================================================
-    // Iteration: @Collection(| @Item | body |)
-    // Also: @Collection.method(| @Item | body |)
-    // =========================================================
-
-    for_each_expr: $ => prec.left(PREC.CALL, seq(
-      $._expr,
-      '(|',
-      choice($.instance_ref, $.type_identifier),
-      '|',
-      repeat($._statement),
-      '|)',
-    )),
-
-    // =========================================================
-    // Loops: [| body], [cond | body], @Collection [Item | body]
-    // =========================================================
-
-    loop_expr: $ => seq(
-      '[',
-      optional($._expr),
-      '|',
-      repeat($._statement),
-      ']',
-    ),
-
-    labeled_loop: $ => seq(
-      $.label,
-      choice($.loop_expr, $.for_each_expr),
-    ),
-
-    // ^[] or ^[value] or ^['label]
-    break_expr: $ => prec(PREC.RETURN, seq(
-      '^',
-      '[',
-      optional(choice($._expr, seq("'", $._lower_ident))),
-      ']',
-    )),
-
-    // >[] or >['label]
-    continue_expr: $ => prec(PREC.RETURN, seq(
-      '>',
-      '[',
-      optional(seq("'", $._lower_ident)),
-      ']',
-    )),
 
     // =========================================================
     // Trait declaration: traitName (supertraits? [methods])

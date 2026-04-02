@@ -24,158 +24,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
-          "named": true
-        },
-        {
-          "type": "error_propagation_expr",
-          "named": true
-        },
-        {
-          "type": "float_literal",
-          "named": true
-        },
-        {
-          "type": "function_call_expr",
-          "named": true
-        },
-        {
-          "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "index_read_expr",
-          "named": true
-        },
-        {
-          "type": "index_write_expr",
-          "named": true
-        },
-        {
-          "type": "inline_eval",
-          "named": true
-        },
-        {
-          "type": "instance_ref",
-          "named": true
-        },
-        {
-          "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "match_expr",
-          "named": true
-        },
-        {
-          "type": "method_call_expr",
-          "named": true
-        },
-        {
-          "type": "mutable_borrow_ref",
-          "named": true
-        },
-        {
-          "type": "paren_expr",
-          "named": true
-        },
-        {
-          "type": "range_expr",
-          "named": true
-        },
-        {
-          "type": "self_ref",
-          "named": true
-        },
-        {
-          "type": "string_literal",
-          "named": true
-        },
-        {
-          "type": "struct_construction",
-          "named": true
-        },
-        {
-          "type": "stub",
-          "named": true
-        },
-        {
-          "type": "type_identifier",
-          "named": true
-        },
-        {
-          "type": "wildcard",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "arm_guard",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": false,
-      "required": true,
-      "types": [
-        {
-          "type": "access_expr",
-          "named": true
-        },
-        {
-          "type": "binary_expr",
-          "named": true
-        },
-        {
-          "type": "boolean_literal",
-          "named": true
-        },
-        {
-          "type": "borrow_ref",
-          "named": true
-        },
-        {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
-          "type": "collection_construction",
-          "named": true
-        },
-        {
-          "type": "comprehension",
-          "named": true
-        },
-        {
-          "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -320,10 +173,6 @@
           "named": true
         },
         {
-          "type": "arm_guard",
-          "named": true
-        },
-        {
           "type": "binary_expr",
           "named": true
         },
@@ -336,27 +185,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -467,27 +300,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -648,27 +465,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -814,324 +615,6 @@
     }
   },
   {
-    "type": "break_expr",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": false,
-      "required": false,
-      "types": [
-        {
-          "type": "access_expr",
-          "named": true
-        },
-        {
-          "type": "binary_expr",
-          "named": true
-        },
-        {
-          "type": "boolean_literal",
-          "named": true
-        },
-        {
-          "type": "borrow_ref",
-          "named": true
-        },
-        {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
-          "type": "collection_construction",
-          "named": true
-        },
-        {
-          "type": "comprehension",
-          "named": true
-        },
-        {
-          "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
-          "named": true
-        },
-        {
-          "type": "error_propagation_expr",
-          "named": true
-        },
-        {
-          "type": "float_literal",
-          "named": true
-        },
-        {
-          "type": "function_call_expr",
-          "named": true
-        },
-        {
-          "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "index_read_expr",
-          "named": true
-        },
-        {
-          "type": "index_write_expr",
-          "named": true
-        },
-        {
-          "type": "inline_eval",
-          "named": true
-        },
-        {
-          "type": "instance_ref",
-          "named": true
-        },
-        {
-          "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "match_expr",
-          "named": true
-        },
-        {
-          "type": "method_call_expr",
-          "named": true
-        },
-        {
-          "type": "mutable_borrow_ref",
-          "named": true
-        },
-        {
-          "type": "paren_expr",
-          "named": true
-        },
-        {
-          "type": "range_expr",
-          "named": true
-        },
-        {
-          "type": "self_ref",
-          "named": true
-        },
-        {
-          "type": "string_literal",
-          "named": true
-        },
-        {
-          "type": "struct_construction",
-          "named": true
-        },
-        {
-          "type": "stub",
-          "named": true
-        },
-        {
-          "type": "type_identifier",
-          "named": true
-        },
-        {
-          "type": "wildcard",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "closure",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "access_expr",
-          "named": true
-        },
-        {
-          "type": "binary_expr",
-          "named": true
-        },
-        {
-          "type": "binding_decl",
-          "named": true
-        },
-        {
-          "type": "binding_init",
-          "named": true
-        },
-        {
-          "type": "boolean_literal",
-          "named": true
-        },
-        {
-          "type": "borrow_ref",
-          "named": true
-        },
-        {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
-          "type": "collection_construction",
-          "named": true
-        },
-        {
-          "type": "comprehension",
-          "named": true
-        },
-        {
-          "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
-          "named": true
-        },
-        {
-          "type": "error_propagation_expr",
-          "named": true
-        },
-        {
-          "type": "float_literal",
-          "named": true
-        },
-        {
-          "type": "for_each_expr",
-          "named": true
-        },
-        {
-          "type": "function_call_expr",
-          "named": true
-        },
-        {
-          "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "index_read_expr",
-          "named": true
-        },
-        {
-          "type": "index_write_expr",
-          "named": true
-        },
-        {
-          "type": "inline_eval",
-          "named": true
-        },
-        {
-          "type": "instance_ref",
-          "named": true
-        },
-        {
-          "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "labeled_loop",
-          "named": true
-        },
-        {
-          "type": "loop_expr",
-          "named": true
-        },
-        {
-          "type": "match_expr",
-          "named": true
-        },
-        {
-          "type": "method_call_expr",
-          "named": true
-        },
-        {
-          "type": "mutable_borrow_ref",
-          "named": true
-        },
-        {
-          "type": "mutable_new",
-          "named": true
-        },
-        {
-          "type": "mutable_set",
-          "named": true
-        },
-        {
-          "type": "paren_expr",
-          "named": true
-        },
-        {
-          "type": "range_expr",
-          "named": true
-        },
-        {
-          "type": "return_expr",
-          "named": true
-        },
-        {
-          "type": "same_type_new",
-          "named": true
-        },
-        {
-          "type": "self_ref",
-          "named": true
-        },
-        {
-          "type": "stderr_expr",
-          "named": true
-        },
-        {
-          "type": "stdout_expr",
-          "named": true
-        },
-        {
-          "type": "string_literal",
-          "named": true
-        },
-        {
-          "type": "struct_construction",
-          "named": true
-        },
-        {
-          "type": "stub",
-          "named": true
-        },
-        {
-          "type": "sub_type_decl",
-          "named": true
-        },
-        {
-          "type": "sub_type_new",
-          "named": true
-        },
-        {
-          "type": "type_identifier",
-          "named": true
-        },
-        {
-          "type": "wildcard",
-          "named": true
-        },
-        {
-          "type": "yield_expr",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "collection_construction",
     "named": true,
     "fields": {},
@@ -1156,27 +639,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -1275,10 +742,6 @@
           "named": true
         },
         {
-          "type": "arm_guard",
-          "named": true
-        },
-        {
           "type": "binary_expr",
           "named": true
         },
@@ -1291,162 +754,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
-          "named": true
-        },
-        {
-          "type": "error_propagation_expr",
-          "named": true
-        },
-        {
-          "type": "float_literal",
-          "named": true
-        },
-        {
-          "type": "function_call_expr",
-          "named": true
-        },
-        {
-          "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "index_read_expr",
-          "named": true
-        },
-        {
-          "type": "index_write_expr",
-          "named": true
-        },
-        {
-          "type": "inline_eval",
-          "named": true
-        },
-        {
-          "type": "instance_ref",
-          "named": true
-        },
-        {
-          "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "match_expr",
-          "named": true
-        },
-        {
-          "type": "method_call_expr",
-          "named": true
-        },
-        {
-          "type": "mutable_borrow_ref",
-          "named": true
-        },
-        {
-          "type": "paren_expr",
-          "named": true
-        },
-        {
-          "type": "range_expr",
-          "named": true
-        },
-        {
-          "type": "self_ref",
-          "named": true
-        },
-        {
-          "type": "string_literal",
-          "named": true
-        },
-        {
-          "type": "struct_construction",
-          "named": true
-        },
-        {
-          "type": "stub",
-          "named": true
-        },
-        {
-          "type": "type_identifier",
-          "named": true
-        },
-        {
-          "type": "wildcard",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "comprehension",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "access_expr",
-          "named": true
-        },
-        {
-          "type": "arm_guard",
-          "named": true
-        },
-        {
-          "type": "binary_expr",
-          "named": true
-        },
-        {
-          "type": "boolean_literal",
-          "named": true
-        },
-        {
-          "type": "borrow_ref",
-          "named": true
-        },
-        {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
-          "type": "collection_construction",
-          "named": true
-        },
-        {
-          "type": "comprehension",
-          "named": true
-        },
-        {
-          "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -1618,31 +930,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
-          "named": true
-        },
-        {
-          "type": "contract",
           "named": true
         },
         {
@@ -1746,16 +1038,34 @@
     "fields": {}
   },
   {
-    "type": "continue_expr",
-    "named": true,
-    "fields": {}
-  },
-  {
-    "type": "contract",
+    "type": "delimiter_protocol",
     "named": true,
     "fields": {},
     "children": {
-      "multiple": false,
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "function_body",
+          "named": true
+        },
+        {
+          "type": "param_list",
+          "named": true
+        },
+        {
+          "type": "type_identifier",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "destructure_arm",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
       "required": true,
       "types": [
         {
@@ -1775,27 +1085,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -1876,29 +1170,6 @@
         },
         {
           "type": "wildcard",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "delimiter_protocol",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "function_body",
-          "named": true
-        },
-        {
-          "type": "param_list",
-          "named": true
-        },
-        {
-          "type": "type_identifier",
           "named": true
         }
       ]
@@ -1955,27 +1226,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -2056,193 +1311,6 @@
         },
         {
           "type": "wildcard",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "for_each_expr",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "access_expr",
-          "named": true
-        },
-        {
-          "type": "binary_expr",
-          "named": true
-        },
-        {
-          "type": "binding_decl",
-          "named": true
-        },
-        {
-          "type": "binding_init",
-          "named": true
-        },
-        {
-          "type": "boolean_literal",
-          "named": true
-        },
-        {
-          "type": "borrow_ref",
-          "named": true
-        },
-        {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
-          "type": "collection_construction",
-          "named": true
-        },
-        {
-          "type": "comprehension",
-          "named": true
-        },
-        {
-          "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
-          "named": true
-        },
-        {
-          "type": "error_propagation_expr",
-          "named": true
-        },
-        {
-          "type": "float_literal",
-          "named": true
-        },
-        {
-          "type": "for_each_expr",
-          "named": true
-        },
-        {
-          "type": "function_call_expr",
-          "named": true
-        },
-        {
-          "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "index_read_expr",
-          "named": true
-        },
-        {
-          "type": "index_write_expr",
-          "named": true
-        },
-        {
-          "type": "inline_eval",
-          "named": true
-        },
-        {
-          "type": "instance_ref",
-          "named": true
-        },
-        {
-          "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "labeled_loop",
-          "named": true
-        },
-        {
-          "type": "loop_expr",
-          "named": true
-        },
-        {
-          "type": "match_expr",
-          "named": true
-        },
-        {
-          "type": "method_call_expr",
-          "named": true
-        },
-        {
-          "type": "mutable_borrow_ref",
-          "named": true
-        },
-        {
-          "type": "mutable_new",
-          "named": true
-        },
-        {
-          "type": "mutable_set",
-          "named": true
-        },
-        {
-          "type": "paren_expr",
-          "named": true
-        },
-        {
-          "type": "range_expr",
-          "named": true
-        },
-        {
-          "type": "return_expr",
-          "named": true
-        },
-        {
-          "type": "same_type_new",
-          "named": true
-        },
-        {
-          "type": "self_ref",
-          "named": true
-        },
-        {
-          "type": "stderr_expr",
-          "named": true
-        },
-        {
-          "type": "stdout_expr",
-          "named": true
-        },
-        {
-          "type": "string_literal",
-          "named": true
-        },
-        {
-          "type": "struct_construction",
-          "named": true
-        },
-        {
-          "type": "stub",
-          "named": true
-        },
-        {
-          "type": "sub_type_decl",
-          "named": true
-        },
-        {
-          "type": "sub_type_new",
-          "named": true
-        },
-        {
-          "type": "type_identifier",
-          "named": true
-        },
-        {
-          "type": "wildcard",
-          "named": true
-        },
-        {
-          "type": "yield_expr",
           "named": true
         }
       ]
@@ -2281,27 +1349,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -2310,10 +1362,6 @@
         },
         {
           "type": "float_literal",
-          "named": true
-        },
-        {
-          "type": "for_each_expr",
           "named": true
         },
         {
@@ -2342,14 +1390,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "labeled_loop",
-          "named": true
-        },
-        {
-          "type": "loop_expr",
           "named": true
         },
         {
@@ -2460,27 +1500,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -2616,10 +1640,6 @@
       "required": true,
       "types": [
         {
-          "type": "contract",
-          "named": true
-        },
-        {
           "type": "function_body",
           "named": true
         },
@@ -2648,10 +1668,6 @@
         },
         {
           "type": "type_identifier",
-          "named": true
-        },
-        {
-          "type": "where_clause",
           "named": true
         }
       ]
@@ -2814,27 +1830,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -2945,27 +1945,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -3131,10 +2115,6 @@
       "required": true,
       "types": [
         {
-          "type": "contract",
-          "named": true
-        },
-        {
           "type": "function_body",
           "named": true
         },
@@ -3182,27 +2162,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -3211,10 +2175,6 @@
         },
         {
           "type": "float_literal",
-          "named": true
-        },
-        {
-          "type": "for_each_expr",
           "named": true
         },
         {
@@ -3243,14 +2203,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "labeled_loop",
-          "named": true
-        },
-        {
-          "type": "loop_expr",
           "named": true
         },
         {
@@ -3342,231 +2294,6 @@
     "fields": {}
   },
   {
-    "type": "label",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": false,
-      "required": true,
-      "types": [
-        {
-          "type": "identifier",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "labeled_loop",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "for_each_expr",
-          "named": true
-        },
-        {
-          "type": "label",
-          "named": true
-        },
-        {
-          "type": "loop_expr",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
-    "type": "loop_expr",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": false,
-      "types": [
-        {
-          "type": "access_expr",
-          "named": true
-        },
-        {
-          "type": "binary_expr",
-          "named": true
-        },
-        {
-          "type": "binding_decl",
-          "named": true
-        },
-        {
-          "type": "binding_init",
-          "named": true
-        },
-        {
-          "type": "boolean_literal",
-          "named": true
-        },
-        {
-          "type": "borrow_ref",
-          "named": true
-        },
-        {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
-          "type": "collection_construction",
-          "named": true
-        },
-        {
-          "type": "comprehension",
-          "named": true
-        },
-        {
-          "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
-          "named": true
-        },
-        {
-          "type": "error_propagation_expr",
-          "named": true
-        },
-        {
-          "type": "float_literal",
-          "named": true
-        },
-        {
-          "type": "for_each_expr",
-          "named": true
-        },
-        {
-          "type": "function_call_expr",
-          "named": true
-        },
-        {
-          "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "index_read_expr",
-          "named": true
-        },
-        {
-          "type": "index_write_expr",
-          "named": true
-        },
-        {
-          "type": "inline_eval",
-          "named": true
-        },
-        {
-          "type": "instance_ref",
-          "named": true
-        },
-        {
-          "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "labeled_loop",
-          "named": true
-        },
-        {
-          "type": "loop_expr",
-          "named": true
-        },
-        {
-          "type": "match_expr",
-          "named": true
-        },
-        {
-          "type": "method_call_expr",
-          "named": true
-        },
-        {
-          "type": "mutable_borrow_ref",
-          "named": true
-        },
-        {
-          "type": "mutable_new",
-          "named": true
-        },
-        {
-          "type": "mutable_set",
-          "named": true
-        },
-        {
-          "type": "paren_expr",
-          "named": true
-        },
-        {
-          "type": "range_expr",
-          "named": true
-        },
-        {
-          "type": "return_expr",
-          "named": true
-        },
-        {
-          "type": "same_type_new",
-          "named": true
-        },
-        {
-          "type": "self_ref",
-          "named": true
-        },
-        {
-          "type": "stderr_expr",
-          "named": true
-        },
-        {
-          "type": "stdout_expr",
-          "named": true
-        },
-        {
-          "type": "string_literal",
-          "named": true
-        },
-        {
-          "type": "struct_construction",
-          "named": true
-        },
-        {
-          "type": "stub",
-          "named": true
-        },
-        {
-          "type": "sub_type_decl",
-          "named": true
-        },
-        {
-          "type": "sub_type_new",
-          "named": true
-        },
-        {
-          "type": "type_identifier",
-          "named": true
-        },
-        {
-          "type": "wildcard",
-          "named": true
-        },
-        {
-          "type": "yield_expr",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "main_block",
     "named": true,
     "fields": {},
@@ -3625,27 +2352,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -3791,27 +2502,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -3931,6 +2626,10 @@
         {
           "type": "commit_arm",
           "named": true
+        },
+        {
+          "type": "destructure_arm",
+          "named": true
         }
       ]
     }
@@ -3983,27 +2682,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -4012,10 +2695,6 @@
         },
         {
           "type": "float_literal",
-          "named": true
-        },
-        {
-          "type": "for_each_expr",
           "named": true
         },
         {
@@ -4044,14 +2723,6 @@
         },
         {
           "type": "integer_literal",
-          "named": true
-        },
-        {
-          "type": "labeled_loop",
-          "named": true
-        },
-        {
-          "type": "loop_expr",
           "named": true
         },
         {
@@ -4296,27 +2967,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -4438,27 +3093,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -4635,27 +3274,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -4766,27 +3389,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -4897,27 +3504,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -5047,16 +3638,6 @@
           }
         ]
       }
-    },
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "contract",
-          "named": true
-        }
-      ]
     }
   },
   {
@@ -5084,27 +3665,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -5226,27 +3791,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -5417,27 +3966,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -5548,27 +4081,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -5679,27 +4196,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -5810,27 +4311,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -5987,27 +4472,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -6295,27 +4764,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -6425,7 +4878,7 @@
       "required": true,
       "types": [
         {
-          "type": "type_identifier",
+          "type": "identifier",
           "named": true
         }
       ]
@@ -6455,7 +4908,7 @@
         "required": true,
         "types": [
           {
-            "type": "type_identifier",
+            "type": "identifier",
             "named": true
           }
         ]
@@ -6466,11 +4919,11 @@
       "required": true,
       "types": [
         {
-          "type": "trait_body",
+          "type": "identifier",
           "named": true
         },
         {
-          "type": "type_identifier",
+          "type": "trait_body",
           "named": true
         }
       ]
@@ -6503,7 +4956,7 @@
         "required": true,
         "types": [
           {
-            "type": "type_identifier",
+            "type": "identifier",
             "named": true
           }
         ]
@@ -6764,41 +5217,6 @@
     }
   },
   {
-    "type": "where_clause",
-    "named": true,
-    "fields": {},
-    "children": {
-      "multiple": true,
-      "required": true,
-      "types": [
-        {
-          "type": "borrow_type",
-          "named": true
-        },
-        {
-          "type": "generic_type",
-          "named": true
-        },
-        {
-          "type": "self_type",
-          "named": true
-        },
-        {
-          "type": "trait_bound",
-          "named": true
-        },
-        {
-          "type": "trait_bound_type",
-          "named": true
-        },
-        {
-          "type": "type_identifier",
-          "named": true
-        }
-      ]
-    }
-  },
-  {
     "type": "yield_expr",
     "named": true,
     "fields": {},
@@ -6823,27 +5241,11 @@
           "named": true
         },
         {
-          "type": "break_expr",
-          "named": true
-        },
-        {
-          "type": "closure",
-          "named": true
-        },
-        {
           "type": "collection_construction",
           "named": true
         },
         {
-          "type": "comprehension",
-          "named": true
-        },
-        {
           "type": "const_ref",
-          "named": true
-        },
-        {
-          "type": "continue_expr",
           "named": true
         },
         {
@@ -6962,10 +5364,6 @@
     "named": false
   },
   {
-    "type": "'",
-    "named": false
-  },
-  {
     "type": "(",
     "named": false
   },
@@ -7066,10 +5464,6 @@
     "named": false
   },
   {
-    "type": "[|",
-    "named": false
-  },
-  {
     "type": "]",
     "named": false
   },
@@ -7132,10 +5526,6 @@
   },
   {
     "type": "|)",
-    "named": false
-  },
-  {
-    "type": "|]",
     "named": false
   },
   {

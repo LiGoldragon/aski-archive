@@ -63,23 +63,18 @@
    '(;; ^ return — keyword face, control flow
      (return_expr "^" @font-lock-keyword-face)
      ;; > yield — also control flow
-     (yield_expr ">" @font-lock-keyword-face)
+     (yield_expr "#" @font-lock-keyword-face)
      ;; (| |) match delimiters — keyword face, replaces match/if/for
      (match_expr "(|" @font-lock-keyword-face)
      (match_expr "|)" @font-lock-keyword-face)
      ;; v0.9: matching method bodies (| |)
      (matching_body "(|" @font-lock-keyword-face)
      (matching_body "|)" @font-lock-keyword-face)
-     ;; For-each match
-     (for_each_expr "(|" @font-lock-keyword-face)
-     (for_each_expr "|)" @font-lock-keyword-face)
      ;; Pub — keyword-like
      (pub_decl "Pub" @font-lock-keyword-face)
      ;; # contract — preprocessor (compile-time constraint)
      (contract "#" @font-lock-preprocessor-face)
-     ;; v0.9: {} per-arm guard — preprocessor (structural constraint)
-     (arm_guard "{" @font-lock-preprocessor-face)
-     (arm_guard "}" @font-lock-preprocessor-face))
+)
 
    :language 'aski
    :feature 'type
@@ -112,7 +107,9 @@
      ;; v0.9: commit arm patterns
      (commit_arm (type_identifier) @font-lock-constant-face)
      ;; v0.9: backtrack arm patterns
-     (backtrack_arm (type_identifier) @font-lock-constant-face))
+     (backtrack_arm (type_identifier) @font-lock-constant-face)
+     ;; v0.9: destructure arm patterns
+     (destructure_arm (type_identifier) @font-lock-constant-face))
 
    :language 'aski
    :feature 'builtin
@@ -212,12 +209,10 @@
      ((parent-is "matching_body") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "commit_arm") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "backtrack_arm") parent-bol ,aski-ts-mode-indent-offset)
-     ((parent-is "arm_guard") parent-bol ,aski-ts-mode-indent-offset)
+     ((parent-is "destructure_arm") parent-bol ,aski-ts-mode-indent-offset)
      ;; closure removed — no closures in aski
      ((parent-is "match_expr") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "match_arm_body") parent-bol ,aski-ts-mode-indent-offset)
-     ((parent-is "for_each_expr") parent-bol ,aski-ts-mode-indent-offset)
-     ((parent-is "loop_expr") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "module_decl") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "main_block") parent-bol ,aski-ts-mode-indent-offset)
      ((parent-is "trait_body") parent-bol ,aski-ts-mode-indent-offset)

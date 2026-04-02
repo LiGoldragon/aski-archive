@@ -7,15 +7,6 @@
 ;; Function bodies create new scopes
 (function_body) @local.scope
 
-;; Closures create new scopes
-(closure) @local.scope
-
-;; Loop bodies
-(loop_expr) @local.scope
-
-;; For-each iteration bodies
-(for_each_expr) @local.scope
-
 ;; Module declarations
 (module_decl) @local.scope
 
@@ -39,9 +30,6 @@
 (param (instance_ref) @local.definition)
 (param (borrow_ref (instance_ref)) @local.definition)
 (param (mutable_borrow_ref (instance_ref)) @local.definition)
-
-;; Closure inputs
-(closure (instance_ref) @local.definition)
 
 ;; =============================================================
 ;; References

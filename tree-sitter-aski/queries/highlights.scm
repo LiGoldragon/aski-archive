@@ -113,6 +113,9 @@
 ;; v0.8: backtrack arm patterns
 (backtrack_arm (type_identifier) @constructor)
 
+;; v0.9: destructure arm patterns
+(destructure_arm (type_identifier) @constructor)
+
 ;; =============================================================
 ;; Built-in types
 ;; =============================================================
@@ -238,16 +241,9 @@
 ;; Inline match (| |)
 (match_expr "(|" @keyword.control)
 (match_expr "|)" @keyword.control)
-(for_each_expr "(|" @keyword.control)
-(for_each_expr "|)" @keyword.control)
-
 ;; v0.8: matching method body (| |)
 (matching_body "(|" @keyword.control)
 (matching_body "|)" @keyword.control)
-
-;; v0.8: per-arm guard {} — structural constraint
-(arm_guard "{" @attribute)
-(arm_guard "}" @attribute)
 
 ;; Match arm or-patterns
 (match_arm_pattern "|" @punctuation.delimiter)
@@ -291,13 +287,6 @@
 
 (label "'" @label)
 (label (identifier) @label)
-
-;; =============================================================
-;; Loop constructs
-;; =============================================================
-
-(break_expr "^" @keyword.return)
-(continue_expr ">" @keyword.yield)
 
 ;; =============================================================
 ;; Generic params

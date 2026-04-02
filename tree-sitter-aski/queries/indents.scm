@@ -23,13 +23,7 @@
 
 ;; Match / iteration
 (match_expr "(|" @indent.begin "|)" @indent.end)
-(for_each_expr "(|" @indent.begin "|)" @indent.end)
 
-;; Closures
-(closure "[" @indent.begin "]" @indent.end)
-
-;; Loops
-(loop_expr "[" @indent.begin "]" @indent.end)
 
 ;; Inline eval
 (inline_eval "[" @indent.begin "]" @indent.end)
