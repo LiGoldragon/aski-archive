@@ -85,6 +85,19 @@
 ;; sugar for trait methods.
 
 ;; =============================================================
+;; ABBREVIATIONS
+;; =============================================================
+;; Names ARE meaning. Abbreviations are noise that blocks reading.
+;; Every name in aski is spelled out in full:
+;;   Addition not Add. Subtraction not Sub. Multiplication not Mul.
+;;   LessThan not Lt. GreaterThanOrEqual not Gte. NotEqual not Neq.
+;;   Horizontal not X. Vertical not Y. Position not Pos.
+;;
+;; Single letters are reserved for the Letter domain (the alphabet).
+;; An abbreviation is a name that lost its meaning to save typing.
+;; Typing is cheap. Reading is expensive. Aski optimizes for reading.
+
+;; =============================================================
 ;; SIDEREAL ASTROLOGY
 ;; =============================================================
 ;; The zodiac is tropical — defined by the Sun and Earth, not by
