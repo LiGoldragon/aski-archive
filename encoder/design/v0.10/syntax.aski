@@ -15,8 +15,8 @@
 ;;   Inspired by Shen: pattern matching as primary definition, extensible power.
 ;;   No free functions — all behavior belongs to types. Main is the only entry point.
 ;;   Names ARE meaning — every binding name is a sub-type. No abbreviations.
-;;   @Radius.new(Value(5.0)) — name matches type, no redundancy.
-;;   @CircleRadius Radius.new(Value(5.0)) — different name creates sub-type.
+;;   @Radius/new(Value(5.0)) — name matches type, no redundancy.
+;;   @CircleRadius Radius/new(Value(5.0)) — different name creates sub-type.
 ;;   Everything is a domain. A Domain defines the structure of the domains
 ;;   it contains. Enumerators create branches. Structs create leaves.
 ;;   (A leaf can contain branches — the tree metaphor doesn't map to a
@@ -47,6 +47,7 @@
 ;; [||]    Iteration  Tail-call   Tail-recursive computed bodies [| ... |]
 ;;                                Codegen generates loop — no stack growth
 ;; {||}    Bound     Constraint   Trait bounds: {|display|}, {|a&display|}
+;;                                FFI blocks (top-level): {| crate func(params) Type externName |}
 
 
 ;; =============================================================
@@ -58,7 +59,8 @@
 ;; :       Immutable borrow   Viewing without owning
 ;; ~       Mutable borrow     Exclusive access, can mutate
 ;; &       Trait combination   display&classify creates compound type
-;; .       Access             Field, method, namespace, .new() construction
+;; .       Instance access    Field access, method call on values (@Instance.field, @Self.method)
+;; /       Type path          Navigate into a type (Type/Variant, Type/method, @Name/new)
 ;; $       Interpolation      Sugar for [@X.to_string] inside strings
 ;; ^       Return             Mandatory return prefix
 ;; #       Yield              Partial return (generators)
@@ -74,6 +76,11 @@
 ;; ...     Variadic           Protocol input shapes — zero or more
 ;; ;;      Comment            Line comment
 ;; ___     Stub               Placeholder for unwritten body
+;;
+;; THREE ACCESS OPERATORS:
+;;   /   Navigate into a type  (Solar → stays in type land)
+;;   .   Access on an instance (Lunar → stays in instance land)
+;;   @   Cross the boundary    (type → instance)
 
 
 ;; =============================================================
@@ -247,16 +254,16 @@ Placement {
 ;; Three forms:
 ;;
 ;; SAME-TYPE (most common — name matches an existing type):
-;;   @Radius.new(Value(5.0))
-;;   Parser sees @Radius, checks Radius exists as a type, .new() constructs it.
+;;   @Radius/new(Value(5.0))
+;;   Parser sees @Radius, checks Radius exists as a type, /new() constructs it.
 ;;
 ;; SUB-TYPE (name differs from base type — creates a new wrapping sub-type):
-;;   @CircleRadius Radius.new(Value(5.0))
+;;   @CircleRadius Radius/new(Value(5.0))
 ;;   Creates sub-type CircleRadius wrapping Radius.
 ;;
 ;; TWO-STEP (when value comes later):
 ;;   CircleRadius Radius      ;; declare sub-type slot
-;;   @CircleRadius.new(expr)  ;; allocate later
+;;   @CircleRadius/new(expr)  ;; allocate later
 ;;
 ;; After allocation, @Name references the instance everywhere.
 ;; Name after @ must NOT already exist as a type (parser error if collision)
@@ -265,21 +272,21 @@ Placement {
 ;; NAMES ARE MEANING: Every binding name must be descriptive.
 ;; @Radius not @R. @Distance not @D. The name IS the type.
 ;;
-;; .new() KNOWS THE TYPE: Don't repeat the type name inside the args:
-;;   @Radius.new(Value(5.0))                ;; correct — fields only
-;;   @Radius.new(Radius(Value(5.0)))         ;; wrong — redundant wrapper
+;; /new() KNOWS THE TYPE: Don't repeat the type name inside the args:
+;;   @Radius/new(Value(5.0))                ;; correct — fields only
+;;   @Radius/new(Radius(Value(5.0)))         ;; wrong — redundant wrapper
 ;;
 ;; MUTABLE BINDINGS: ~@ declares a mutable binding. Can be updated
-;; with ~@Name.set(value). Immutable @Name.new() cannot be re-allocated.
-;;   @Radius.new(Value(5.0))                ;; immutable — committed
-;;   ~@Counter U32.new(0)                   ;; mutable — can be updated
+;; with ~@Name.set(value). Immutable @Name/new() cannot be re-allocated.
+;;   @Radius/new(Value(5.0))                ;; immutable — committed
+;;   ~@Counter U32/new(0)                   ;; mutable — can be updated
 ;;   ~@Counter.set([@Counter + 1])          ;; update mutable binding
 
 Radius { Value F64 }
 
 measure [Radius [
   area(:@Self) F64 [
-    @Area F64.new([@Self.Value * @Self.Value * !Pi])
+    @Area F64/new([@Self.Value * @Self.Value * !Pi])
     ^@Area
   ]
 ]]
@@ -291,14 +298,14 @@ process [ChartInput [
   process(:@Self) String [
     Result String              ;; declare sub-type slot — value not yet known
     ;; ... compute things ...
-    @Result.new("done")        ;; allocate when ready
+    @Result/new("done")        ;; allocate when ready
     ^@Result
   ]
 ]]
 
 ;; Same-type binding — most common
-;; @Radius.new(Value(5.0))          ;; Radius type exists, instance created
-;; @Area F64.new([@X * @Y])         ;; Area sub-type wrapping F64
+;; @Radius/new(Value(5.0))          ;; Radius type exists, instance created
+;; @Area F64/new([@X * @Y])         ;; Area sub-type wrapping F64
 
 
 ;; =============================================================
@@ -322,7 +329,7 @@ measure [Point [
   distance(:@Self @Other Point) F64 [
     ;; DistSquared is body-scoped — only used locally
     DistSquared { Dx F64 Dy F64 }
-    @DistSquared.new(
+    @DistSquared/new(
       Dx([(@Self.Horizontal - @Other.Horizontal) * (@Self.Horizontal - @Other.Horizontal)])
       Dy([(@Self.Vertical - @Other.Vertical) * (@Self.Vertical - @Other.Vertical)])
     )
@@ -334,7 +341,7 @@ measure [Point [
 ;; measure [Point [
 ;;   broken(:@Self) DistSquared [        ;; ERROR: DistSquared not visible here
 ;;     DistSquared { Dx F64 Dy F64 }
-;;     @DistSquared.new(Dx(1.0) Dy(2.0))
+;;     @DistSquared/new(Dx(1.0) Dy(2.0))
 ;;     ^@DistSquared
 ;;   ]
 ;; ]]
@@ -343,21 +350,21 @@ measure [Point [
 ;; INVALID — re-allocation of immutable binding
 ;; measure [Point [
 ;;   broken(:@Self) F64 [
-;;     @Area F64.new(1.0)
-;;     @Area.new(2.0)                    ;; ERROR: @Area already allocated
+;;     @Area F64/new(1.0)
+;;     @Area/new(2.0)                    ;; ERROR: @Area already allocated
 ;;   ]
 ;; ]]
 ;; Compiler error: "name Area is already allocated in this scope"
-;; Use ~@Area for mutable bindings: ~@Area U32.new(1), ~@Area.set(2)
+;; Use ~@Area for mutable bindings: ~@Area U32/new(1), ~@Area.set(2)
 
 ;; INVALID — name collision with existing type
 ;; measure [Point [
 ;;   broken(:@Self) F64 [
-;;     @Point F64.new(1.0)               ;; ERROR: Point already exists as a type
+;;     @Point F64/new(1.0)               ;; ERROR: Point already exists as a type
 ;;   ]
 ;; ]]
 ;; Compiler error: "type Point already exists — cannot create sub-type with same name"
-;; Exception: same-type binding @Point.new(...) is valid when constructing a Point
+;; Exception: same-type binding @Point/new(...) is valid when constructing a Point
 
 ;; INVALID — free function at module scope
 ;; add(@Addition) U32 [ ... ]            ;; ERROR: no free functions
@@ -369,8 +376,8 @@ measure [Point [
 ;; ]]
 
 ;; INVALID — abbreviation names
-;; @R Radius.new(...)                    ;; ERROR: single-letter names prohibited
-;; @Dist F64.new(...)                    ;; ERROR: use @Distance
+;; @R Radius/new(...)                    ;; ERROR: single-letter names prohibited
+;; @Dist F64/new(...)                    ;; ERROR: use @Distance
 ;; Names ARE meaning — every binding name is a sub-type
 
 
@@ -609,8 +616,8 @@ parse [SignInput [
 ;; Multi-step with mid-computation match — returns domain value
 classify [NatalChart [
   classify(:@Self) Temperament [
-    @Element Element.new(@Self.SunSign.element)
-    @Modality Modality.new(@Self.SunSign.modality)
+    @Element Element/new(@Self.SunSign.element)
+    @Modality Modality/new(@Self.SunSign.modality)
     ^(| @Element @Modality
       (Fire Cardinal) Initiator
       (Fire _)        Sustainer
@@ -648,8 +655,8 @@ classify [NatalChart [
 ;; Count:   @Signs.count(@Sign.Element == Fire)
 ;;
 ;; Chain from named intermediates — each step has a name:
-;; @FireSigns Vec{Sign}.new(@AllSigns.filter(@Sign.Element == Fire))
-;; @FireModalities Vec{Modality}.new(@FireSigns.map(@Sign.Modality))
+;; @FireSigns Vec{Sign}/new(@AllSigns.filter(@Sign.Element == Fire))
+;; @FireModalities Vec{Modality}/new(@FireSigns.map(@Sign.Modality))
 ;;
 ;; FOLD TYPE CONSTRAINT:
 ;; The accumulator type MUST differ from the element type.
@@ -704,7 +711,7 @@ Batch { Remaining U32 }
 ;; Computed method that tail-calls a matching continuation:
 process [Batch [
   processAll(@Self) Batch [|
-    @Result BatchResult.new(@Self.step)
+    @Result BatchResult/new(@Self.step)
     ^@Result.continueProcess
   |]
 ]]
@@ -804,7 +811,7 @@ report (summarize classify emit)
 
 classify [Point [
   element(:@Self) Element [
-    @IsPositive Bool.new([@Self.Horizontal > 0.0])
+    @IsPositive Bool/new([@Self.Horizontal > 0.0])
     ^(| @IsPositive
       (True)  Fire
       (False) Water
@@ -854,8 +861,8 @@ transform [Point [
 
 measure [Point [
   distance(:@Self @Other Point) F64 [
-    @DeltaX F64.new([(@Self.Horizontal - @Other.Horizontal) * (@Self.Horizontal - @Other.Horizontal)])
-    @DeltaY F64.new([(@Self.Vertical - @Other.Vertical) * (@Self.Vertical - @Other.Vertical)])
+    @DeltaX F64/new([(@Self.Horizontal - @Other.Horizontal) * (@Self.Horizontal - @Other.Horizontal)])
+    @DeltaY F64/new([(@Self.Vertical - @Other.Vertical) * (@Self.Vertical - @Other.Vertical)])
     ^[@DeltaX + @DeltaY].sqrt
   ]
 ]]
@@ -896,7 +903,7 @@ Vec{|sort&summarize|} [
 ;; b&convert means "any type implementing convert."
 {|a&display|} [
   convertTo{|b&convert|} (:@Self) {|b&convert|} [
-    ^{|b&convert|}.from(@Self)
+    ^{|b&convert|}/from(@Self)
   ]
 ]
 ;;
@@ -938,7 +945,7 @@ Message {
 ;; The borrow's lifetime IS the input type
 compare [Pair{String} [
   longest(:@Self) String [
-    @Longer Bool.new([@Self.First.len > @Self.Second.len])
+    @Longer Bool/new([@Self.First.len > @Self.Second.len])
     ^(| @Longer
       (True)  @Self.First
       (False) @Self.Second
@@ -982,8 +989,8 @@ ChartInput { Raw String }
 
 parse [ChartInput [
   parse(:@Self) Result{NatalChart ParseError} [
-    @Sign Sign.new(@Self.Raw.parseSign?)
-    @Element Element.new(@Sign.element)
+    @Sign Sign/new(@Self.Raw.parseSign?)
+    @Element Element/new(@Sign.element)
     ^Ok(NatalChart(SunSign(@Sign) MoonSign(Cancer) Rising(Libra)))
   ]
 ]]
@@ -993,8 +1000,8 @@ WorldSource { AgentSource String StoreSource String }
 
 build [WorldSource [
   build(:@Self) Result{World Error} [
-    @Agent Agent.new(@Self.AgentSource.parseAgent?)
-    @Store Store.new(@Self.StoreSource.parseStore?)
+    @Agent Agent/new(@Self.AgentSource.parseAgent?)
+    @Store Store/new(@Self.StoreSource.parseStore?)
     ^Ok(World(@Agent @Store))
   ]
 ]]
@@ -1049,7 +1056,7 @@ compute [F64 [
 ;; Concatenation: + on boundary strings.
 
 Main [
-  @Element Element.new(Fire)
+  @Element Element/new(Fire)
   StdOut @Element                    ;; renders "Fire" via variant lookup
   StdOut "element: $Element"         ;; $Element = ordinal→name lookup
 ]
@@ -1063,7 +1070,7 @@ Main [
 ;; Inclusive: 0..=11   (0 through 11)
 
 ;; Ranges are values — used with collection traits:
-;; @Range Range{U32}.new(0..12)
+;; @Range Range{U32}/new(0..12)
 ;; @Range.each(StdOut @U32.to_string)
 
 
@@ -1084,7 +1091,7 @@ generate [FibState [
     (Remaining(0))  #@Self.Current    ;; base case: yield last, stop
     (_)             [
       #@Self.Current                  ;; yield current value
-      @Next FibState.new(
+      @Next FibState/new(
         Current(@Self.Next)
         Next([@Self.Current + @Self.Next])
         Remaining([@Self.Remaining - 1])
@@ -1095,7 +1102,7 @@ generate [FibState [
 ]]
 
 ;; Usage:
-;; @Fib FibState.new(Current(0) Next(1) Remaining(10))
+;; @Fib FibState/new(Current(0) Next(1) Remaining(10))
 ;; @Fib.generate  ;; yields 0, 1, 1, 2, 3, 5, 8, 13, 21, 34
 
 
@@ -1386,7 +1393,7 @@ add [Point [Output Point
 ]]
 
 ;; Now + works on Point:
-;; @Sum Point.new([@PointA + @PointB])
+;; @Sum Point/new([@PointA + @PointB])
 
 
 ;; =============================================================
@@ -1400,7 +1407,7 @@ add [Point [Output Point
 ;; :Vec{T}     — borrowed slice &[T] (Vec borrows to slice automatically)
 
 ;; Array construction:
-;; @Signs !Array{12 Sign}.new[Aries Taurus Gemini Cancer Leo Virgo
+;; @Signs !Array{12 Sign}/new[Aries Taurus Gemini Cancer Leo Virgo
 ;;                            Libra Scorpio Sagittarius Capricorn Aquarius Pisces]
 
 ;; Slice in method params — :Vec{T} = &[T]:
@@ -1435,8 +1442,8 @@ Quadrant (NE NW SE SW Origin)
 locate [Point [
   quadrant(:@Self) Quadrant [
     ;; Compute intermediate values, then match
-    @XPos Bool.new(@Self.isPositive)
-    @YPos Bool.new(@Self.isPositive)
+    @XPos Bool/new(@Self.isPositive)
+    @YPos Bool/new(@Self.isPositive)
     ^(| @XPos @YPos
       (True True)   NE
       (False True)  NW
@@ -1448,7 +1455,7 @@ locate [Point [
   isPositive(:@Self) Bool [
     ;; Compute the comparison, then match on the Bool result.
     ;; No guards needed — the pattern IS the condition.
-    @IsPos Bool.new([@Self.Horizontal > 0.0])
+    @IsPos Bool/new([@Self.Horizontal > 0.0])
     ^@IsPos
   ]
 ]]
@@ -1458,15 +1465,15 @@ locate [Point [
 ;; 48. STRUCT UPDATE — .with auto-Protocol
 ;; =============================================================
 ;;
-;; .with is auto-generated on every struct-domain (like .new).
+;; .with is auto-generated on every struct-domain (like /new).
 ;; Borrows @Self, returns new instance with specified fields changed.
 ;; Unspecified fields copied from @Self.
 
-;; @Origin Point.new(Horizontal(0.0) Vertical(0.0))
-;; @Shifted Point.new(@Origin.with(Horizontal(5.0)))     ;; Vertical stays 0.0
+;; @Origin Point/new(Horizontal(0.0) Vertical(0.0))
+;; @Shifted Point/new(@Origin.with(Horizontal(5.0)))     ;; Vertical stays 0.0
 ;;
 ;; Multiple field override:
-;; @Updated NatalChart.new(@Chart.with(SunSign(Taurus) Rising(Scorpio)))
+;; @Updated NatalChart/new(@Chart.with(SunSign(Taurus) Rising(Scorpio)))
 ;; ;; MoonSign stays unchanged
 ;;
 ;; Codegen: Point { x: 5.0, ..origin }
@@ -1520,8 +1527,8 @@ locate [Point [
 ;;
 ;; fn          -> traitName [Type [name(params) Type [body]]] — all behavior via traits
 ;; free fn     -> does not exist — all behavior on types
-;; let         -> @Name.new(expr) or @Name Type.new(expr)
-;; let mut     -> ~@Name.new(expr), update with ~@Name.set(expr)
+;; let         -> @Name/new(expr) or @Name Type/new(expr)
+;; let mut     -> ~@Name/new(expr), update with ~@Name.set(expr)
 ;; enum data   -> Variant(Type) or Variant { fields } inside domain ()
 ;; return      -> ^
 ;; if/else     -> (| |) match on Bool
@@ -1589,9 +1596,11 @@ locate [Point [
 ;; [||]   Iteration Tail-recursive computed bodies [| ... |]
 ;;                  Codegen generates loop — no stack growth
 ;; {||}   Bound     Trait bounds: {|display|}, {|a&display|}
+;;                  FFI blocks (top-level): {| crate func(params) Type externName |}
 ;;
 ;; SYMBOLS
-;; .      access    Namespace, method, field, .new() construction
+;; /      type-path Navigate into type: Type/Variant, Type/method, @Name/new
+;; .      access    Instance method, instance field (@Self.Value, @Sign.element)
 ;; @      instance  Allocation marker and reference to allocated value
 ;; $      interp    Sugar for [@X.to_string] in strings
 ;; ^      return    Mandatory return prefix (computed functions only)
