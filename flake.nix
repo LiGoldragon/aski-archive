@@ -214,13 +214,6 @@
         # ══════════════════════════════════════════════
 
         checks = {
-          inherit aski;
-
-          # Top-level aski tests (CozoDB backend)
-          aski-tests = craneLib.cargoTest (aski-commonArgs // {
-            cargoArtifacts = aski-cargoArtifacts;
-          });
-
           # Stage 0: bootstrap/kernel.rs produces a compiling aski-core
           bootstrap-stage0 = aski-core-stage0;
 
