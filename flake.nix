@@ -209,11 +209,141 @@
           aski-core-stage0 = aski-core-stage0;
         };
 
+        # ══════════════════════════════════════════════
+        # End-to-end bootstrap chain checks
+        # ══════════════════════════════════════════════
+
         checks = {
           inherit aski;
+
+          # Top-level aski tests (CozoDB backend)
           aski-tests = craneLib.cargoTest (aski-commonArgs // {
             cargoArtifacts = aski-cargoArtifacts;
           });
+
+          # Stage 0: bootstrap/kernel.rs produces a compiling aski-core
+          bootstrap-stage0 = aski-core-stage0;
+
+          # Stage 1: askic binary can parse kernel.aski
+          bootstrap-askic-parses = pkgs.runCommand "bootstrap-askic-parses" {
+            nativeBuildInputs = [ askic-stage1 ];
+          } ''
+            askic ${filterAski aski-core-src}/source/kernel.aski > /dev/null
+            echo "askic parses kernel.aski" > $out
+          '';
+
+          # Stage 1: askic --kernel generates valid Rust
+          bootstrap-kernel-generates = pkgs.runCommand "bootstrap-kernel-generates" {
+            nativeBuildInputs = [ askic-stage1 rustToolchain ];
+          } ''
+            mkdir -p src
+            askic --kernel ${filterAski aski-core-src}/source/kernel.aski > src/kernel.rs
+
+            # Verify World struct exists
+            grep -q "pub struct World" src/kernel.rs
+            # Verify derive method exists
+            grep -q "pub fn derive" src/kernel.rs
+            # Verify no duplicate World
+            test $(grep -c "pub struct World" src/kernel.rs) -eq 1
+            # Verify field names from kernel.aski
+            grep -q "pub nodes: Vec<Node>" src/kernel.rs
+            grep -q "pub qualified_names: Vec<QualifiedName>" src/kernel.rs
+            grep -q "pub can_sees: Vec<CanSee>" src/kernel.rs
+
+            echo "kernel.rs generation verified" > $out
+          '';
+
+          # Stage 2: full aski-core compiles and passes tests
+          bootstrap-aski-core = craneLib.cargoTest {
+            pname = "aski-core-test";
+            version = "0.1.0";
+            src = filterAski aski-core-src;
+            buildInputs = commonBuildInputs;
+            nativeBuildInputs = [ askic-stage1 ];
+          };
+
+          # Stage 3: full aski-rs passes lib tests
+          bootstrap-aski-rs = craneLib.cargoTest (aski-rs-commonArgs // {
+            inherit cargoArtifacts;
+            cargoTestExtraArgs = "--lib";
+          });
+
+          # End-to-end: kernel.aski → askic → kernel.rs → derive() works at runtime
+          bootstrap-derive-roundtrip = pkgs.runCommand "bootstrap-derive-roundtrip" {
+            nativeBuildInputs = [ askic-stage1 rustToolchain ];
+          } ''
+            mkdir -p src
+            askic --kernel ${filterAski aski-core-src}/source/kernel.aski > src/kernel.rs
+
+            # Write a test program that creates a World, populates it, and runs derive()
+            cat > src/main.rs << 'TESTRS'
+            #![allow(non_snake_case, dead_code, unused)]
+            include!("kernel.rs");
+
+            fn main() {
+                let mut world = World::new();
+
+                // Add two domains and a struct
+                world.nodes.push(Node {
+                    id: 1, kind: NodeKind::Domain, name: "Element".to_string(),
+                    parent: 0, span_start: 0, span_end: 10, scope_id: 0,
+                });
+                world.nodes.push(Node {
+                    id: 2, kind: NodeKind::Struct, name: "Color".to_string(),
+                    parent: 0, span_start: 11, span_end: 20, scope_id: 0,
+                });
+                world.nodes.push(Node {
+                    id: 3, kind: NodeKind::Method, name: "bright".to_string(),
+                    parent: 2, span_start: 15, span_end: 18, scope_id: 0,
+                });
+
+                // Add variants
+                world.variants.push(Variant {
+                    domain_id: 1, ordinal: 0, name: "Fire".to_string(), wraps_type: String::new(),
+                });
+
+                // Add struct field
+                world.fields.push(Field {
+                    struct_id: 2, ordinal: 0, name: "R".to_string(), type_ref: "F64".to_string(),
+                });
+
+                // Run all derivation rules
+                world.derive();
+
+                // Verify QualifiedName
+                assert!(world.qualified_names.iter().any(|q| q.node_id == 1 && q.full_path == "Element"),
+                    "Element should have QualifiedName 'Element'");
+                assert!(world.qualified_names.iter().any(|q| q.node_id == 3 && q.full_path == "Color::bright"),
+                    "bright should have QualifiedName 'Color::bright'");
+
+                // Verify CanSee
+                assert!(world.can_sees.iter().any(|c| c.observer_id == 1 && c.visible_id == 2),
+                    "Element should see Color (siblings)");
+                assert!(world.can_sees.iter().any(|c| c.observer_id == 3 && c.visible_id == 1),
+                    "bright should see Element (inherited from parent)");
+
+                // Verify VariantOf
+                assert!(world.variant_ofs.iter().any(|v| v.variant_name == "Fire" && v.domain_name == "Element"),
+                    "Fire should belong to Element");
+
+                // Verify TypeKind
+                assert!(world.type_kinds.iter().any(|t| t.type_name == "Element" && t.category == TypeCategory::Domain),
+                    "Element should be Domain category");
+                assert!(world.type_kinds.iter().any(|t| t.type_name == "Color" && t.category == TypeCategory::Struct),
+                    "Color should be Struct category");
+
+                // Verify ContainedType
+                assert!(world.contained_types.iter().any(|c| c.parent_type == "Color" && c.child_type == "F64"),
+                    "Color should contain F64");
+
+                println!("bootstrap-derive-roundtrip: all assertions passed");
+            }
+            TESTRS
+
+            rustc src/main.rs -o test_derive
+            ./test_derive
+            echo "derive roundtrip verified" > $out
+          '';
         };
 
         devShells.default = craneLib.devShell {
