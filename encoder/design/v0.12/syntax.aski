@@ -1,0 +1,603 @@
+;; Aski v0.12 — complete syntax specification
+;;
+;; Supersedes v0.10. Derived from the grammar files (grammar/*.aski)
+;; which ARE the authoritative parser. This file documents the language
+;; as the grammar implements it.
+;;
+;; v0.12 changes:
+;;   Grammar rule bodies {} not [] — Saturn delimiter for structure
+;;   Grammar rules are live — defined inline, immediately available
+;;   Grammar rules are scoped — travel with their types via imports
+;;   @Type binding — PascalCase-only, prevents typeRef/methodSig ambiguity
+;;   Newlines: only Tok elements are position-exact, everything else crosses
+;;   One compiler, one codegen — askic has no flags
+;;   Zero JSON — all World relations are typed, no serialized strings
+;;   rkyv is central — the World IS the code, binary is canonical
+;;   collection operations parse as regular postfix method calls
+;;   bareExpr chain eliminated — skip_newlines fix makes it unnecessary
+;;
+;; DESIGN PRINCIPLES:
+;;   Grammar rules are everything — they define how the compiler reads aski.
+;;   Grammar rules create the World. Codegen reads the World to emit Rust.
+;;   Highest signal-to-noise ratio for both humans and LLMs.
+;;   No keywords — every symbol carries meaning.
+;;   If it exists, it has a name. No anonymous variables, generics, or lifetimes.
+;;   Move by default (actor model). Borrow is the explicit exception.
+;;   All behavior through named traits.
+;;   Every binding creates a named sub-type (newtype pattern via rkyv).
+;;   Allocated names are owned — no re-allocation in the same scope.
+;;   Inspired by Shen: pattern matching as primary definition, extensible grammar.
+;;   No free functions — all behavior belongs to types. Main is the only entry point.
+;;   Names ARE meaning — every binding name is a sub-type. No abbreviations.
+;;   Everything is a domain. World is the top-level Domain.
+;;   Binary first — rkyv snapshots of the World are the canonical form.
+;;   Strings are a projection — a display concern at I/O boundaries.
+
+
+;; =============================================================
+;; 1. SIX DELIMITERS
+;; =============================================================
+;;
+;; Glyph   Planet    Quality      Usage
+;; ()      Sol       Identity     Domain variants, struct construction,
+;;                                singleton calls, trait declaration,
+;;                                commit arms, file header: exports
+;; []      Luna      Reflection   ALL bodies (method, Main),
+;;                                inline eval, trait impl,
+;;                                backtrack arms, destructure arms,
+;;                                file header: imports
+;; {}      Saturn    Structure    Struct declaration, generic params,
+;;                                const values, grammar rule bodies,
+;;                                file header: constraints
+;; (||)    Match     Dispatch     Matching method bodies,
+;;                                three arm types: () commit, [] backtrack,
+;;                                [] with | destructure
+;; [||]    Iteration Tail-call    Tail-recursive computed bodies [| ... |]
+;;                                Codegen generates loop — no stack growth
+;; {||}    Bound     Constraint   Trait bounds: {|display|}, {|a&display|}
+;;                                FFI blocks: {| crate func(params) Type externName |}
+
+
+;; =============================================================
+;; 2. SYMBOLS
+;; =============================================================
+;;
+;; Symbol  Name               Meaning
+;; @       Instance           Allocated value — allocation and ALL references
+;; :       Immutable borrow   Viewing without owning
+;; ~       Mutable borrow     Exclusive access, can mutate
+;; &       Trait combination   display&classify creates compound type
+;; .       Instance access    Field access, method call on values
+;; /       Type path          Navigate into type: Type/Variant, Type/method, @Name/new
+;; $       Interpolation      Sugar for ordinal->name lookup in strings
+;; ^       Return             Mandatory return prefix in [] bodies
+;; #       Yield              Partial return (generators)
+;; < >     Grammar rule       Name-level sigil — <Name> declares/references rules
+;; < >     Comparison         Less/greater-than (with space)
+;; ?       Error propagation  Postfix — propagates Err
+;; !       Const              Compile-time fixity prefix
+;; |       Separator          Or-pattern, sequence destructure
+;; ==      Equals sugar       Sugar for .equals
+;; ..      Exclusive range    start..end
+;; ..=     Inclusive range     start..=end
+;; ;;      Comment            Line comment
+;; ___     Stub               Placeholder for unwritten body
+;;
+;; THREE ACCESS OPERATORS:
+;;   /   Navigate into a type  (Solar — stays in type land)
+;;   .   Access on an instance (Lunar — stays in instance land)
+;;   @   Cross the boundary    (type -> instance)
+
+
+;; =============================================================
+;; 3. CASING
+;; =============================================================
+;;
+;; PascalCase = nouns — domains, sub-types, struct fields, variants, type params
+;; camelCase  = verbs — traits, methods
+;;
+;; A trait is a verb (behavior). A domain is a noun (identity).
+;; No free functions — every verb belongs to a noun.
+;;
+;; CASING DOUBLES THE NAMESPACE:
+;;
+;;              ( )            [ ]              { }
+;; Pascal    domain          (free)           struct
+;; camel     trait sig       trait impl       (free)
+;;
+;; PascalName (variants)       = domain declaration
+;; PascalName { fields }       = struct declaration
+;; camelName ([signatures])    = trait declaration
+;; camelName [Type [methods]]  = trait implementation
+
+
+;; =============================================================
+;; 4. CORE TYPES (always available)
+;; =============================================================
+
+;; Option{element} (Some(element) None)
+;; Result{value error} (Ok(value) Err(error))
+;; Vec{element} — growable collection
+;; Bool — True / False
+;; U8 U16 U32 U64 I8 I16 I32 I64 F32 F64 — numeric primitives
+;; String — boundary-only text (interior data = domain ordinals)
+
+
+;; =============================================================
+;; 5. DOMAINS — everything is a domain
+;; =============================================================
+;;
+;; Variant forms:
+;;   Variant              Unit — no data
+;;   Variant (Type)       Wraps a single value
+;;   Variant { fields }   Named fields (inline struct)
+;;   Variant (A B C)      Inline enum — sub-branches
+
+;; Enum-domains
+Element (Fire Earth Air Water)
+Modality (Cardinal Fixed Mutable)
+Sign (Aries Taurus Gemini Cancer Leo Virgo
+      Libra Scorpio Sagittarius Capricorn Aquarius Pisces)
+
+;; Struct-domains
+Point { Horizontal F64 Vertical F64 }
+NatalChart { SunSign Sign MoonSign Sign Rising Sign }
+
+;; Data-carrying variants
+Shape (
+  Circle (F64)
+  Rectangle { Width F64 Height F64 }
+  Triangle { Base F64 Height F64 }
+)
+
+;; Recursive types — compiler auto-boxes where needed
+Expr (
+  Literal (F64)
+  BinOp { Left Expr Op Operator Right Expr }
+  Unary { Op Operator Inner Expr }
+)
+
+
+;; =============================================================
+;; 6. STRUCT CONSTRUCTION
+;; =============================================================
+
+Point(Horizontal(1.0) Vertical(2.0))
+Point(Vertical(2.0) Horizontal(1.0))           ;; order-independent
+
+NatalChart(SunSign(Aries) MoonSign(Cancer) Rising(Libra))
+
+
+;; =============================================================
+;; 7. CONSTANTS
+;; =============================================================
+;;
+;; ! prefix = compile-time fixity. {} holds the value.
+
+!MaxSigns U32 {12}
+!Pi F64 {3.14159265358979}
+
+
+;; =============================================================
+;; 8. BINDINGS — named sub-types
+;; =============================================================
+;;
+;; Every binding creates a named sub-type. Allocated names are owned.
+;;
+;; SAME-TYPE:     @Radius/new(Value(5.0))        — name matches type
+;; SUB-TYPE:      @CircleRadius Radius/new(...)   — different name = sub-type
+;; TWO-STEP:      CircleRadius Radius             — declare slot
+;;                @CircleRadius/new(expr)          — allocate later
+;; MUTABLE:       ~@Counter U32/new(0)            — can update
+;;                ~@Counter.set([@Counter + 1])    — update
+
+
+;; =============================================================
+;; 9. METHOD FORMS
+;; =============================================================
+;;
+;; All behavior via trait impl. No free functions.
+;; The delimiter after return type determines the form:
+;;
+;; name(params) Type [body]      Computed — Luna
+;; name(params) Type (| arms |)  Matching — Match
+;; name(params) Type [| body |]  Tail-recursive — Iteration
+
+Addition { Left U32 Right U32 }
+
+;; Computed method
+compute [Addition [
+  add(:@Self) U32 [
+    ^(@Self.Left + @Self.Right)
+  ]
+]]
+
+;; Matching method
+Quality (Passionate Grounded Intellectual Intuitive)
+describe [Element [
+  describe(:@Self) Quality (|
+    (Fire)  Passionate
+    (Earth) Grounded
+    (Air)   Intellectual
+    (Water) Intuitive
+  |)
+]]
+
+
+;; =============================================================
+;; 10. PARAMETERS
+;; =============================================================
+;;
+;; Seven parameter forms, most specific first (PEG ordered choice):
+;;
+;; :@Self               Immutable borrow of Self
+;; ~@Self               Mutable borrow of Self
+;; :@Name               Immutable borrow (name infers type)
+;; ~@Name               Mutable borrow (name infers type)
+;; @Self                Owned Self (consumed)
+;; @Name Type           Named param with explicit type
+;; @Name                Owned param (name infers type)
+
+
+;; =============================================================
+;; 11. TYPE REFERENCES
+;; =============================================================
+;;
+;; @Type binds PascalCase identifiers ONLY. camelCase names are
+;; methods/traits and never appear as types. This prevents the
+;; grammar from greedily consuming the next method signature's
+;; name as a return type.
+;;
+;; Self                          Self type
+;; {|traitBound|}               Trait-bounded type
+;; :Name                        Borrowed type
+;; Name{TypeParam TypeParam}    Parameterized type
+;; Name                         Named type (PascalCase only)
+
+
+;; =============================================================
+;; 12. MATCHING — commit, backtrack, destructure
+;; =============================================================
+;;
+;; Three arm types in (| |):
+;;
+;; (pattern) result              Commit — match and return
+;; [pattern] result              Backtrack — try, fail = next arm
+;; [pattern | @Rest] result      Destructure — split sequence, bind tail
+
+;; Or-pattern
+categorize [Element [
+  polarity(:@Self) Polarity (|
+    ((Fire | Air))    Active
+    ((Earth | Water)) Receptive
+  |)
+]]
+
+;; Multi-value match
+classify [Element [
+  classify(:@Self @Modality) Temperament (|
+    (Fire Cardinal) Initiator
+    (Fire _)        Sustainer
+    (Water _)       Flowing
+    (Earth _)       Builder
+    (Air _)         Thinker
+    (_ _)           Sustainer
+  |)
+]]
+
+;; Destructure — split sequence, bind tail
+parse [Tokens [
+  param(:@Self) Pair (|
+    [Colon At Self  | @Rest]  BorrowSelf
+    [Tilde At Self  | @Rest]  MutBorrowSelf
+    [At @Name @Type | @Rest]  Named(@Name @Type)
+    [At @Name       | @Rest]  Owned(@Name)
+  |)
+]]
+
+
+;; =============================================================
+;; 13. MATCH INSIDE COMPUTED BODIES
+;; =============================================================
+;;
+;; (| targets arms |) inside [] for match-within-computation.
+
+classify [NatalChart [
+  classify(:@Self) Temperament [
+    @Element Element/new(@Self.SunSign.element)
+    @Modality Modality/new(@Self.SunSign.modality)
+    ^(| @Element @Modality
+      (Fire Cardinal) Initiator
+      (Fire _)        Sustainer
+      (_ _)           Sustainer
+    |)
+  ]
+]]
+
+
+;; =============================================================
+;; 14. TRAIT DECLARATION
+;; =============================================================
+;;
+;; camelName ([method signatures])
+;; Parens hold the trait body. Supertraits precede the method list.
+
+;; Simple trait
+classify ([
+  element(:@Self) Element
+])
+
+;; With supertraits
+describe (summarize classify [
+  describe(:@Self) Quality
+])
+
+
+;; =============================================================
+;; 15. TRAIT IMPL
+;; =============================================================
+;;
+;; camelName [Type [methods]]
+
+classify [Point [
+  element(:@Self) Element [
+    @IsPositive Bool/new([@Self.Horizontal > 0.0])
+    ^(| @IsPositive
+      (True)  Fire
+      (False) Water
+    |)
+  ]
+]]
+
+
+;; =============================================================
+;; 16. OPERATOR OVERLOADING
+;; =============================================================
+;;
+;; Operators desugar to trait methods:
+;;   +  -> add     -  -> sub     *  -> mul     /  -> div     %  -> rem
+;;   == -> eq      <  -> ord     >  -> ord
+
+add [Point [Output Point
+  add(:@Self @Rhs) Point [
+    ^Point(Horizontal([@Self.Horizontal + @Rhs.Horizontal])
+           Vertical([@Self.Vertical + @Rhs.Vertical]))
+  ]
+]]
+
+
+;; =============================================================
+;; 17. COLLECTION OPERATIONS — regular method calls
+;; =============================================================
+;;
+;; No special syntax. Collection operations are postfix method calls
+;; parsed by the grammar as regular <postfixOps>.
+;;
+;; @Signs.filter(@Sign.Element == Fire)
+;; @Signs.map(@Sign.Element)
+;; @Signs.flatMap(@Self.Variants.filter(@V.DomainId == @Node.Id))
+;; @Pipeline.chain(@Other.Pipeline)
+;; @Signs.find(@Sign.Modality == Cardinal)
+;; @Signs.each(StdOut @Sign)
+;; @Signs.count(@Sign.Element == Fire)
+;;
+;; Collection operations in derive rules produce nested for-loops:
+;;
+;; ~@Self.VariantOfs.set(
+;;   @Self.Nodes.filter(@Node.Kind == Domain)
+;;     .flatMap(@Self.Variants.filter(@Variant.DomainId == @Node.Id)
+;;       .map(VariantOf(
+;;         VariantName(@Variant.Name)
+;;         DomainName(@Node.Name)
+;;         DomainNodeId(@Node.Id)))))
+
+
+;; =============================================================
+;; 18. MODULE SYSTEM — file header
+;; =============================================================
+;;
+;; () Sol — identity: what this file IS and exports
+;; [] Luna — reflection: what this file uses (imports)
+;; {} Saturn — structure: compilation constraints (optional)
+
+(Parser domainDecl structDecl traitDecl item)
+[Core (ParseState Token Tokens)
+ Ast (Item Expr Pattern)]
+{NoStd}
+
+;; Grammar rules travel with their types — importing a type
+;; makes its grammar rules available in the importing scope.
+
+
+;; =============================================================
+;; 19. GRAMMAR RULES — <Name> { arms }
+;; =============================================================
+;;
+;; Grammar rules ARE the compiler. They define how to read aski.
+;; The grammar rules recursively expand until there's a full tree,
+;; which gives the World data.
+;;
+;; <Name> { arms } — Saturn braces for the rule body (structure)
+;; [pattern | @Rest] Result — Luna brackets for each arm's pattern
+;;
+;; Rules are live — defined inline, immediately available for parsing.
+;; Rules are scoped — travel with their types through imports.
+;; Rules are overridable — a module can redefine rules within its scope.
+
+<param> {
+  [Colon At "Self" | @Rest]            BorrowSelf @Rest
+  [Tilde At "Self" | @Rest]            MutBorrowSelf @Rest
+  [Colon At @Name | @Rest]             Borrow(@Name) @Rest
+  [Tilde At @Name | @Rest]             MutBorrow(@Name) @Rest
+  [At "Self" | @Rest]                  OwnedSelf @Rest
+  [At @Name <typeRef> | @Rest]         Named(@Name <typeRef>) @Rest
+  [At @Name | @Rest]                   Owned(@Name) @Rest
+}
+
+;; Pattern elements:
+;;   TokenName     Terminal — match a specific token
+;;   "literal"     Literal — match an identifier by value
+;;   <ruleName>    Non-terminal — call another grammar rule
+;;   @Name         Bind — capture an identifier (PascalCase or camelCase)
+;;   @Type         BindType — capture PascalCase only (for type references)
+;;   @Lit          BindLit — capture a literal (integer, float, string)
+;;   | @Rest       Rest — everything after this point
+
+;; Result side:
+;;   Constructor(@args <rules>)  — builds an AST node
+;;   <rule>                      — passthrough (result is the sub-rule's value)
+
+;; Newline semantics:
+;;   Tok elements are position-exact — no newline skip before them.
+;;   All other elements (Rule, Bind, BindType, BindLit, Lit) cross newlines.
+;;   This prevents `.method\n(nextArm)` from parsing as `.method(nextArm)`
+;;   while allowing multi-line domain declarations and method signatures.
+
+
+;; =============================================================
+;; 20. KERNEL PRIMITIVES
+;; =============================================================
+;;
+;; Irreducible operations the target platform must provide.
+;; Like Shen's KLambda — adding a primitive = adding a line here + codegen.
+
+KernelPrimitive (
+  Sin Cos Sqrt Abs
+  Truncate ToF32 ToU32 ToI64
+  FromOrdinal
+  Len Clone ToString IsEmpty Unwrap
+)
+
+
+;; =============================================================
+;; 21. THE WORLD — rkyv binary representation
+;; =============================================================
+;;
+;; The World struct holds all relations as Vec<T>.
+;; Grammar rules create the World. Codegen reads the World.
+;; rkyv serializes the World to zero-copy binary.
+;;
+;; The World IS the code. Binary is the canonical form.
+;; Strings are a projection — a display concern.
+;; A "language database aski translator" can translate the World
+;; into strings, or other UIs can translate into colors, shapes, etc.
+;;
+;; Every World relation is typed — no JSON, no serialized strings.
+;; Pattern elements, match patterns, grammar arms — all proper relations.
+
+
+;; =============================================================
+;; 22. DERIVE RULES — collection pipelines
+;; =============================================================
+;;
+;; Derive rules are trait impls on the World that compute
+;; derived relations from base relations.
+;;
+;; Written as regular aski trait impls using collection operations.
+;; The compiler emits them as nested for-loops with fixed-point iteration.
+
+derive ([
+  derive(~@Self)
+  deriveVariantOf(~@Self)
+  deriveTypeKind(~@Self)
+])
+
+derive [World [
+  derive(~@Self) [
+    ~@Self.deriveVariantOf
+    ~@Self.deriveTypeKind
+  ]
+
+  deriveVariantOf(~@Self) [
+    ~@Self.VariantOfs.set(
+      @Self.Nodes.filter(@Node.Kind == Domain)
+        .flatMap(@Self.Variants.filter(@Variant.DomainId == @Node.Id)
+          .map(VariantOf(
+            VariantName(@Variant.Name)
+            DomainName(@Node.Name)
+            DomainNodeId(@Node.Id)))))
+  ]
+
+  ;; Tail-recursive derive methods use [| |] for fixed-point:
+  deriveQualifiedNames(~@Self) [|
+    ~@Self.QualifiedNames.set(
+      @Self.Nodes.filter(@Node.Parent == 0)
+        .map(QualifiedName(NodeId(@Node.Id) FullPath(@Node.Name))))
+    @NewChildren Vec{QualifiedName}/new(
+      @Self.Nodes.filter(@Node.Parent != 0)
+        .flatMap(@Self.QualifiedNames.filter(@QN.NodeId == @Node.Parent)
+          .map(QualifiedName(NodeId(@Node.Id) FullPath("$@QN.FullPath::$@Node.Name")))))
+    ~@Self.QualifiedNames.extend(@NewChildren)
+    ^(| @NewChildren.count
+      (0) @Self
+      (_) @Self.deriveQualifiedNames
+    |)
+  |]
+]]
+
+
+;; =============================================================
+;; 23. FFI — foreign function interface
+;; =============================================================
+;;
+;; {| |} bound delimiter at top level for FFI blocks.
+
+{| swisseph
+  julianDay(@Year I32 @Month I32 @Day I32 @Hour F64 @Flag I32) F64 swe_julday
+  calculate(@JulDay F64 @Planet I32 @Flag I64) F64 swe_calc_ut
+|}
+
+
+;; =============================================================
+;; 24. ENTRY POINT
+;; =============================================================
+
+Main [
+  @Element Element/new(Fire)
+  StdOut @Element
+]
+
+
+;; =============================================================
+;; 25. OPERATOR PRECEDENCE (highest to lowest)
+;; =============================================================
+;;
+;;  1. .                  access / method call
+;;  2. * / %              multiply
+;;  3. + -                add
+;;  4. == != < > <= >=    comparison/equality
+;;  5. &&                 logical and
+;;  6. ||                 logical or
+;;  7. ?                  error propagation (postfix)
+;;  8. ^ #                return/yield (lowest)
+;;
+;; Implemented as rule nesting in grammar/expr.aski:
+;; expr -> or -> and -> equality -> comparison -> additive
+;;      -> multiplicative -> postfix -> atom
+
+
+;; =============================================================
+;; 26. ELIMINATED — no keywords for any of these
+;; =============================================================
+;;
+;; fn          -> traitName [Type [name(params) Type [body]]]
+;; let         -> @Name/new(expr) or @Name Type/new(expr)
+;; let mut     -> ~@Name/new(expr), update with ~@Name.set(expr)
+;; return      -> ^
+;; if/else     -> (| |) match on Bool
+;; match       -> (| |) matching bodies
+;; for/while   -> collection traits + tail recursion
+;; loop        -> [| |] tail-recursive body
+;; const       -> ! prefix
+;; pub         -> () file header
+;; mod/use     -> file header: () identity, [] imports, {} constraints
+;; impl        -> camelName [Type [methods]]
+;; type        -> top-level PascalCase alias
+;; mut         -> ~ prefix
+;; async/await -> everything I/O-aware by default
+;; println     -> StdOut singleton
+;; <> generics -> {} for generics; <Name> is grammar rule sigil
+;; Copy/Clone  -> compiler-inferred from field types
+;; String data -> ordinals in types, DB is the string table
+;; serde/json  -> rkyv binary encoding — zero JSON in the World
+;; --kernel    -> eliminated — one compiler, one codegen, one grammar
