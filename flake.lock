@@ -1,5 +1,37 @@
 {
   "nodes": {
+    "aski-core-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1775394182,
+        "narHash": "sha256-+eFyC/1l5meFxi3ISihQOMobi4l0J44VQODLPS1Aj24=",
+        "owner": "LiGoldragon",
+        "repo": "aski-core",
+        "rev": "db6b180b49383abd6aac71959941ce303b85d321",
+        "type": "github"
+      },
+      "original": {
+        "owner": "LiGoldragon",
+        "repo": "aski-core",
+        "type": "github"
+      }
+    },
+    "aski-rs-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1775394164,
+        "narHash": "sha256-wlP20L8ZH6HU4y9HjT8J04NgtkpvP1AQDYwnCuNe7AU=",
+        "owner": "LiGoldragon",
+        "repo": "aski-rs",
+        "rev": "cd248689be63e26c77ed391069ca5254ac286c20",
+        "type": "github"
+      },
+      "original": {
+        "owner": "LiGoldragon",
+        "repo": "aski-rs",
+        "type": "github"
+      }
+    },
     "crane": {
       "locked": {
         "lastModified": 1774313767,
@@ -51,6 +83,8 @@
     },
     "root": {
       "inputs": {
+        "aski-core-src": "aski-core-src",
+        "aski-rs-src": "aski-rs-src",
         "crane": "crane",
         "flake-utils": "flake-utils",
         "nixpkgs": "nixpkgs",

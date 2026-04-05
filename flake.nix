@@ -168,7 +168,7 @@
           cargoArtifacts = aski-cargoArtifacts;
         });
 
-        # Tree-sitter grammar
+        # Tree-sitter grammar (native .so)
         tree-sitter-aski = pkgs.stdenv.mkDerivation {
           pname = "tree-sitter-aski";
           version = "0.1.0";
@@ -188,6 +188,41 @@
           '';
         };
 
+        # Tree-sitter grammar (WASM — for VSCode/web-tree-sitter)
+        tree-sitter-aski-wasm = pkgs.stdenv.mkDerivation {
+          pname = "tree-sitter-aski-wasm";
+          version = "0.1.0";
+          src = ./tree-sitter-aski;
+          nativeBuildInputs = [
+            pkgs.tree-sitter
+            pkgs.pkgsCross.wasi32.stdenv.cc
+            pkgs.binaryen
+            pkgs.nodejs
+          ];
+          buildPhase = ''
+            export HOME=$TMPDIR
+            export NIX_LDFLAGS=""
+            tree-sitter generate
+
+            wasm32-unknown-wasi-cc \
+              -shared -fPIC -Os \
+              -o tree-sitter-aski.wasm \
+              -Wl,--export=tree_sitter_aski \
+              -Wl,--allow-undefined \
+              -Wl,--no-entry \
+              -nostdlib -fno-exceptions -fvisibility=hidden \
+              -I src \
+              src/parser.c
+
+            wasm-opt tree-sitter-aski.wasm -Os -o tree-sitter-aski.wasm
+          '';
+          installPhase = ''
+            mkdir -p $out
+            cp tree-sitter-aski.wasm $out/
+            cp -r queries $out/
+          '';
+        };
+
         # Emacs packages
         aski-mode = pkgs.emacsPackages.trivialBuild {
           pname = "aski-mode";
@@ -204,7 +239,7 @@
       in {
         packages = {
           default = aski;
-          inherit aski aski-rs aski-core tree-sitter-aski aski-mode aski-ts-mode;
+          inherit aski aski-rs aski-core tree-sitter-aski tree-sitter-aski-wasm aski-mode aski-ts-mode;
           askic = askic-stage1;
           aski-core-stage0 = aski-core-stage0;
         };
