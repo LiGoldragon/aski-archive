@@ -32,6 +32,8 @@
 ;;   Everything is a domain. World is the top-level Domain.
 ;;   Binary first — rkyv snapshots of the World are the canonical form.
 ;;   Strings are a projection — a display concern at I/O boundaries.
+;;   Delimiter-parsed, not indent-parsed — any valid program fits on one line.
+;;   All aski dialects inherit this: structure comes from delimiters, never whitespace.
 
 
 ;; =============================================================
