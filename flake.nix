@@ -182,16 +182,155 @@
         # ══════════════════════════════════════════════
 
         checks = {
-          # askic compiles kernel.aski and produces valid Rust
+          # ── 1. aski-rs cargo tests pass ──
+          aski-rs-tests = craneLib.cargoTest (aski-rs-commonArgs // {
+            inherit cargoArtifacts;
+          });
+
+          # ── 2. askic parses kernel.aski → valid Rust structure ──
           askic-parses-kernel = pkgs.runCommand "askic-parses-kernel" {
             nativeBuildInputs = [ aski-rs ];
           } ''
             askic ${filterAski aski-core-src}/source/kernel.aski > kernel.rs
-            grep -q "pub struct World" kernel.rs
-            grep -q "pub fn derive" kernel.rs
+
+            # Verify all expected types exist
             grep -q "pub enum TypeForm" kernel.rs
-            echo "askic parses kernel.aski" > $out
+            grep -q "pub enum PatElemKind" kernel.rs
+            grep -q "pub enum ResultElemKind" kernel.rs
+            grep -q "pub enum FieldValueKind" kernel.rs
+            grep -q "pub struct Type" kernel.rs
+            grep -q "pub struct Variant" kernel.rs
+            grep -q "pub struct Field" kernel.rs
+            grep -q "pub struct Rule" kernel.rs
+            grep -q "pub struct Instance" kernel.rs
+            grep -q "pub struct FieldValue" kernel.rs
+            grep -q "pub struct World" kernel.rs
+
+            # Verify World has expected fields
+            grep -q "pub types:" kernel.rs
+            grep -q "pub variants:" kernel.rs
+            grep -q "pub fields:" kernel.rs
+            grep -q "pub instances:" kernel.rs
+
+            # Verify derive exists
+            grep -q "pub fn derive" kernel.rs
+            grep -q "fn derive_variant_of" kernel.rs
+            grep -q "fn derive_type_kind" kernel.rs
+            grep -q "fn derive_contained_type" kernel.rs
+            grep -q "fn derive_recursive_type" kernel.rs
+
+            # Verify accessor methods exist
+            grep -q "fn type_by_name" kernel.rs
+            grep -q "fn variant_by_type_id" kernel.rs
+            grep -q "fn field_by_type_id" kernel.rs
+
+            # Verify no duplicate World struct
+            test $(grep -c "pub struct World" kernel.rs) -eq 1
+
+            echo "askic parses kernel.aski — all structure checks pass" > $out
           '';
+
+          # ── 3. Generated kernel.rs compiles with rustc ──
+          kernel-rs-compiles = pkgs.runCommand "kernel-rs-compiles" {
+            nativeBuildInputs = [ aski-rs rustToolchain ];
+          } ''
+            askic ${filterAski aski-core-src}/source/kernel.aski > kernel.rs
+
+            cat > main.rs << 'EOF'
+            #![allow(non_snake_case, dead_code, unused, non_camel_case_types)]
+            include!("kernel.rs");
+            fn main() {
+                let w = World::new();
+                println!("World created with {} types", w.types.len());
+            }
+            EOF
+
+            rustc main.rs -o test_compile 2>&1
+            ./test_compile
+            echo "kernel.rs compiles and runs" > $out
+          '';
+
+          # ── 4. Derive roundtrip — populate World, run derive(), verify results ──
+          derive-roundtrip = pkgs.runCommand "derive-roundtrip" {
+            nativeBuildInputs = [ aski-rs rustToolchain ];
+          } ''
+            askic ${filterAski aski-core-src}/source/kernel.aski > kernel.rs
+
+            cat > main.rs << 'EOF'
+            #![allow(non_snake_case, dead_code, unused, non_camel_case_types)]
+            include!("kernel.rs");
+
+            fn main() {
+                let mut world = World::new();
+
+                // Add a domain: Element (Fire Water)
+                world.types.push(Type {
+                    id: 1, name: "Element".to_string(),
+                    form: TypeForm::Domain, parent: 0,
+                });
+                world.variants.push(Variant {
+                    type_id: 1, ordinal: 0, name: "Fire".to_string(),
+                    contains_type: String::new(),
+                });
+                world.variants.push(Variant {
+                    type_id: 1, ordinal: 1, name: "Water".to_string(),
+                    contains_type: String::new(),
+                });
+
+                // Add a struct: Point { X F64 Y F64 }
+                world.types.push(Type {
+                    id: 2, name: "Point".to_string(),
+                    form: TypeForm::Struct, parent: 0,
+                });
+                world.fields.push(Field {
+                    type_id: 2, ordinal: 0, name: "X".to_string(),
+                    field_type: "F64".to_string(),
+                });
+                world.fields.push(Field {
+                    type_id: 2, ordinal: 1, name: "Y".to_string(),
+                    field_type: "F64".to_string(),
+                });
+
+                world.derive();
+
+                // Verify VariantOf
+                assert!(world.variant_ofs.iter().any(|v|
+                    v.variant_name == "Fire" && v.type_name == "Element"),
+                    "Fire should belong to Element");
+                assert_eq!(world.variant_ofs.len(), 2);
+
+                // Verify TypeKind
+                assert!(world.type_kinds.iter().any(|t|
+                    t.type_name == "Element" && t.category == TypeForm::Domain));
+                assert!(world.type_kinds.iter().any(|t|
+                    t.type_name == "Point" && t.category == TypeForm::Struct));
+
+                // Verify ContainedType
+                assert!(world.contained_types.iter().any(|c|
+                    c.parent_type == "Point" && c.child_type == "F64"));
+
+                println!("derive roundtrip: all assertions passed");
+            }
+            EOF
+
+            rustc main.rs -o test_derive 2>&1
+            ./test_derive
+            echo "derive roundtrip verified" > $out
+          '';
+
+          # ── 5. Previous askic still builds and works ──
+          previous-askic-works = pkgs.runCommand "previous-askic-works" {
+            nativeBuildInputs = [ previous-aski.packages.${system}.askic ];
+          } ''
+            # The previous askic needs grammar dir — test with old kernel
+            askic --grammar-dir ${previous-aski.inputs.aski-rs-src}/grammar \
+              ${previous-aski.inputs.aski-core-src}/source/kernel.aski > old_kernel.rs
+            grep -q "pub struct World" old_kernel.rs
+            echo "previous askic works" > $out
+          '';
+
+          # ── 6. aski-core builds with current askic ──
+          aski-core-builds = aski-core;
         };
 
         devShells.default = craneLib.devShell {
