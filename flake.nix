@@ -104,22 +104,8 @@
         };
 
         # ══════════════════════════════════════════════
-        # Top-level aski package (parser, tree-sitter, emacs)
+        # Tree-sitter, Emacs modes
         # ══════════════════════════════════════════════
-
-        askiSrc = filterAski ./.;
-
-        aski-commonArgs = {
-          src = askiSrc;
-          strictDeps = true;
-          buildInputs = commonBuildInputs;
-        };
-
-        aski-cargoArtifacts = craneLib.buildDepsOnly aski-commonArgs;
-
-        aski = craneLib.buildPackage (aski-commonArgs // {
-          cargoArtifacts = aski-cargoArtifacts;
-        });
 
         # Tree-sitter grammar (native .so)
         tree-sitter-aski = pkgs.stdenv.mkDerivation {
@@ -191,8 +177,8 @@
 
       in {
         packages = {
-          default = aski;
-          inherit aski aski-rs aski-core tree-sitter-aski tree-sitter-aski-wasm aski-mode aski-ts-mode;
+          default = aski-rs;
+          inherit aski-rs aski-core tree-sitter-aski tree-sitter-aski-wasm aski-mode aski-ts-mode;
           askic = aski-rs;
           inherit aski-rs-generated kernel-sema;
           previous-askic = previous-aski.packages.${system}.askic;
