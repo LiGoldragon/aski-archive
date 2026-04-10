@@ -68,11 +68,11 @@
     "aski-rs-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1775856014,
-        "narHash": "sha256-lxaWxVmSpf/eNdBfUH72cAO1EDdEPGRNoC4OsTlgi2k=",
+        "lastModified": 1775858610,
+        "narHash": "sha256-ErvyhKxMPeQFrSBdrzKRtoO+P29TGGyb9gmwCEVX4y0=",
         "owner": "LiGoldragon",
         "repo": "aski-rs",
-        "rev": "326b4a7c529cd48ee9186f35125c5581f81fd715",
+        "rev": "6ab6c9377fb8f71681994d9fe53e8592119d171c",
         "type": "github"
       },
       "original": {
