@@ -13,9 +13,17 @@
     # Component sources
     aski-core-src = { url = "github:LiGoldragon/aski-core"; flake = false; };
     aski-rs-src = { url = "github:LiGoldragon/aski-rs"; flake = false; };
+
+    # Previous aski — bootstrap chain link.
+    # Each version of aski can build the next. If the current compiler
+    # breaks, walk back through previous-aski links to find one that works.
+    # The chain terminates at v0-bootstrap (prebuilt static binary on GitHub releases).
+    previous-aski = {
+      url = "github:Criome/aski/7e336d0d5b1e4178962ff5feb3ac4b06ec08bb15";
+    };
   };
 
-  outputs = { self, nixpkgs, flake-utils, crane, rust-overlay, aski-core-src, aski-rs-src }:
+  outputs = { self, nixpkgs, flake-utils, crane, rust-overlay, aski-core-src, aski-rs-src, previous-aski }:
     flake-utils.lib.eachDefaultSystem (system:
       let
         overlays = [ (import rust-overlay) ];
@@ -166,6 +174,7 @@
           default = aski;
           inherit aski aski-rs aski-core tree-sitter-aski tree-sitter-aski-wasm aski-mode aski-ts-mode;
           askic = aski-rs;
+          previous-askic = previous-aski.packages.${system}.askic;
         };
 
         # ══════════════════════════════════════════════
