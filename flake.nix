@@ -19,7 +19,7 @@
     # breaks, walk back through previous-aski links to find one that works.
     # The chain terminates at v0-bootstrap (prebuilt static binary on GitHub releases).
     previous-aski = {
-      url = "github:Criome/aski/7e336d0d5b1e4178962ff5feb3ac4b06ec08bb15";
+      url = "github:Criome/aski/7ac4e6c5686b6f0d68fff54bdb020d0cd05552cf";
     };
   };
 
@@ -68,8 +68,6 @@
         aski-rs = craneLib.buildPackage (aski-rs-commonArgs // {
           inherit cargoArtifacts;
         });
-
-        askic-stage1 = aski-rs;
 
         # ══════════════════════════════════════════════
         # aski-core — built using askic
