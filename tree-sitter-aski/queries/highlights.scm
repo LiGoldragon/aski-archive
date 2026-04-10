@@ -1,5 +1,4 @@
-;; Aski v0.9 — syntax highlighting queries
-;; Modeled after tree-sitter-rust's highlights.scm for deep highlighting.
+;; Aski v0.13 — syntax highlighting queries
 
 ;; =============================================================
 ;; Comments
@@ -198,6 +197,28 @@
 (grammar_ref "<" @punctuation.special)
 (grammar_ref ">" @punctuation.special)
 (grammar_ref (type_identifier) @type)
+
+;; =============================================================
+;; File header
+;; =============================================================
+
+(header_exports name: (type_identifier) @module)
+(header_exports (type_identifier) @type)
+(header_exports (identifier) @type)
+(import_entry module: (type_identifier) @module)
+(import_entry (type_identifier) @type)
+(import_entry (identifier) @type)
+
+;; =============================================================
+;; FFI block
+;; =============================================================
+
+(ffi_block library: (type_identifier) @module)
+(ffi_block library: (identifier) @module)
+(ffi_block "{|" @punctuation.bracket)
+(ffi_block "|}" @punctuation.bracket)
+(ffi_function name: (identifier) @function)
+(ffi_function extern_name: (identifier) @string.special)
 
 ;; =============================================================
 ;; Module

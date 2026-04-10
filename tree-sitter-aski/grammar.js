@@ -1,8 +1,8 @@
 /// <reference types="tree-sitter-cli/dsl" />
 // @ts-check
 
-// Aski v0.9 — tree-sitter grammar
-// Authoritative spec: encoder/design/v0.9/syntax.aski
+// Aski v0.13 — tree-sitter grammar
+// Authoritative spec: encoder/design/v0.13/syntax.aski
 
 const PREC = {
   RETURN:      1,
@@ -56,10 +56,50 @@ module.exports = grammar({
     [$._arm_pattern, $.sub_type_decl, $._primary_expr],
     [$._arm_pattern, $.sub_type_new, $.binding_decl, $._primary_expr],
     [$.type_alias, $.refinement_type],
+    [$.file_header],
   ],
 
   rules: {
-    source_file: $ => repeat($._top_level_item),
+    source_file: $ => seq(
+      optional($.file_header),
+      repeat($._top_level_item),
+    ),
+
+    // (Name Export1 Export2) [Import1(items) Import2(_)] {Constraints}
+    file_header: $ => seq(
+      $.header_identity,
+      optional($.header_imports),
+      optional($.header_constraints),
+    ),
+
+    // (ModuleName Export1 Export2 ...)
+    header_identity: $ => prec.dynamic(4, seq(
+      '(',
+      field('name', $.type_identifier),
+      repeat(choice($.type_identifier, $.identifier)),
+      ')',
+    )),
+
+    // [Module1(Item1 Item2) Module2(_)]
+    header_imports: $ => seq(
+      '[',
+      repeat($.import_entry),
+      ']',
+    ),
+
+    import_entry: $ => seq(
+      $.type_identifier,
+      '(',
+      choice('_', repeat1(choice($.type_identifier, $.identifier))),
+      ')',
+    ),
+
+    // {Constraint1 Constraint2}
+    header_constraints: $ => seq(
+      '{',
+      repeat(choice($.type_identifier, $.identifier)),
+      '}',
+    ),
 
     _top_level_item: $ => choice(
       $.domain_decl,
@@ -68,6 +108,7 @@ module.exports = grammar({
       $.trait_decl,
       $.trait_impl,
       $.grammar_rule,
+      $.ffi_block,
       $.main_block,
       $.module_decl,
       $.type_alias,
@@ -760,6 +801,25 @@ module.exports = grammar({
 
     // <Name> — non-terminal reference in grammar patterns
     grammar_ref: $ => seq('<', $.type_identifier, '>'),
+
+    // =========================================================
+    // FFI block: Name {| func(params) RetType externName |}
+    // v0.13: name before delimiters
+    // =========================================================
+
+    ffi_block: $ => seq(
+      field('library', choice($.type_identifier, $.identifier)),
+      '{|',
+      repeat($.ffi_function),
+      '|}',
+    ),
+
+    ffi_function: $ => seq(
+      field('name', $.identifier),
+      $.param_list,
+      field('return_type', $._type),
+      field('extern_name', $.identifier),
+    ),
 
     // =========================================================
     // Main block
