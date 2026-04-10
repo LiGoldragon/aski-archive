@@ -19,7 +19,7 @@
     # breaks, walk back through previous-aski links to find one that works.
     # The chain terminates at v0-bootstrap (prebuilt static binary on GitHub releases).
     previous-aski = {
-      url = "github:Criome/aski/ab7722ccf490db1b44bd5ee89d767c5657cbbf2a";
+      url = "github:Criome/aski/b2bf4c87601b5a5a17fb56d315777cdf1ed804ef";
     };
   };
 
