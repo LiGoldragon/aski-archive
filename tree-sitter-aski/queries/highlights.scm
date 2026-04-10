@@ -140,8 +140,8 @@
 (borrow_type ":" @punctuation.special)
 
 ;; Trait bound type: {display}
-(trait_bound_type "{" @punctuation.bracket)
-(trait_bound_type "}" @punctuation.bracket)
+;; (trait_bound_type uses {| as single token)
+
 (trait_bound (identifier) @type.interface)
 (trait_bound "&" @punctuation.special)
 
@@ -202,10 +202,10 @@
 ;; File header
 ;; =============================================================
 
-(header_exports name: (type_identifier) @module)
-(header_exports (type_identifier) @type)
-(header_exports (identifier) @type)
-(import_entry module: (type_identifier) @module)
+(header_identity name: (type_identifier) @module)
+(header_identity (type_identifier) @type)
+(header_identity (identifier) @type)
+(import_entry (type_identifier) @module)
 (import_entry (type_identifier) @type)
 (import_entry (identifier) @type)
 
@@ -310,8 +310,8 @@
 ;; Labels / lifetimes
 ;; =============================================================
 
-(label "'" @label)
-(label (identifier) @label)
+;; DISABLED: (label "'" @label)
+;; DISABLED: (label (identifier) @label)
 
 ;; =============================================================
 ;; Generic params
