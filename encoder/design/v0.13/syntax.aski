@@ -591,30 +591,37 @@ swisseph {|
 ;; The expr before .varName is the collection to iterate.
 ;; varName becomes the loop variable in generated Rust.
 ;; @VarName (PascalCase of varName) references it in the body.
+
+Item { Name String }
+Items { List Vec{Item} }
+
+iterate ([
+  printAll(:@Self)
+  renderAll(:@Self) String
+])
+
+iterate [Items [
+
+  ;; Basic — iterate a Vec field
+  printAll(:@Self) [
+    #@Self.List.item([StdOut @Item.Name])
+  ]
+
+  ;; String building — mutable accumulator + iteration
+  renderAll(:@Self) String [
+    ~@Out String/new("")
+    #@Self.Items.item([~@Out.set([@Out + @Item.Name + "\n"])])
+    ^@Out
+  ]
+]]
+
+;; Filtered iteration uses auto-generated accessor methods:
+;;   #@Self.typeEntryByForm(Domain).typeEntry([body])
 ;;
-;; Examples:
-;;
-;;   ;; Basic — iterate a Vec field
-;;   #@Self.List.item([StdOut @Item.Name])
-;;   ;; → for item in self.list.iter() { println!("{}", item.name); }
-;;
-;;   ;; Filtered — use auto-generated accessor as the collection
-;;   #@Self.typeEntryByForm(Domain).typeEntry([
-;;     StdOut @TypeEntry.Name
-;;   ])
-;;   ;; → for type_entry in self.type_entry_by_form(TypeForm::Domain).iter() { ... }
-;;
-;;   ;; Nested — iteration inside iteration
+;; Nested iteration — iteration inside iteration:
 ;;   #@Self.Types.typeEntry([
-;;     #@Self.variantDefByTypeId(@TypeEntry.Id).variantDef([
-;;       StdOut @VariantDef.Name
-;;     ])
+;;     #@Self.variantDefByTypeId(@TypeEntry.Id).variantDef([body])
 ;;   ])
-;;
-;;   ;; String building — mutable accumulator + iteration
-;;   ~@Out String/new("")
-;;   #@Self.Items.item([~@Out.set([@Out + @Item.Name + "\n"])])
-;;   ^@Out
 
 
 ;; =============================================================
