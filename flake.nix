@@ -49,16 +49,26 @@
         ];
 
         # ══════════════════════════════════════════════
-        # askic — the aski compiler
-        #
-        # Codegen written in aski (source/codegen.aski),
-        # compiled by v0.1-bootstrap. Lexer is Rust (logos).
-        # No aski-core dependency — self-contained.
+        # Step 1: Generated Rust from aski source (auditable)
+        # ══════════════════════════════════════════════
+
+        aski-rs-generated = pkgs.runCommand "aski-rs-generated" {
+          nativeBuildInputs = [ previous-aski.packages.${system}.askic ];
+        } ''
+          mkdir -p $out
+          askic --grammar-dir ${previous-aski.inputs.aski-rs-src}/grammar \
+            ${filterAski aski-rs-src}/source/codegen.aski > $out/codegen_gen.rs
+          askic --grammar-dir ${previous-aski.inputs.aski-rs-src}/grammar \
+            ${filterAski aski-rs-src}/source/parser.aski > $out/parser_gen.rs
+        '';
+
+        # ══════════════════════════════════════════════
+        # Step 2: askic — built from generated Rust
         # ══════════════════════════════════════════════
 
         aski-rs-commonArgs = {
           pname = "aski-rs";
-          version = "0.2.0";
+          version = "0.4.0";
           src = filterAski aski-rs-src;
           buildInputs = commonBuildInputs;
         };
@@ -68,6 +78,18 @@
         aski-rs = craneLib.buildPackage (aski-rs-commonArgs // {
           inherit cargoArtifacts;
         });
+
+        # ══════════════════════════════════════════════
+        # Step 3: Sema binary from kernel.aski
+        # ══════════════════════════════════════════════
+
+        kernel-sema = pkgs.runCommand "kernel-sema" {
+          nativeBuildInputs = [ aski-rs ];
+        } ''
+          mkdir -p $out
+          askic --sema ${filterAski aski-core-src}/source/kernel.aski > $out/kernel.sema
+          askic ${filterAski aski-core-src}/source/kernel.aski > $out/kernel.rs
+        '';
 
         # ══════════════════════════════════════════════
         # aski-core — built using askic
@@ -172,6 +194,7 @@
           default = aski;
           inherit aski aski-rs aski-core tree-sitter-aski tree-sitter-aski-wasm aski-mode aski-ts-mode;
           askic = aski-rs;
+          inherit aski-rs-generated kernel-sema;
           previous-askic = previous-aski.packages.${system}.askic;
         };
 
@@ -205,7 +228,18 @@
           # ── 3. aski-core builds with askic (full cargo build + rkyv) ──
           aski-core-builds = aski-core;
 
-          # ── 4. Previous askic chain link works ──
+          # ── 4. Sema round-trip: aski → sema → Rust == direct Rust ──
+          sema-roundtrip = pkgs.runCommand "sema-roundtrip" {
+            nativeBuildInputs = [ aski-rs ];
+          } ''
+            askic ${filterAski aski-core-src}/source/kernel.aski > direct.rs
+            askic --sema ${filterAski aski-core-src}/source/kernel.aski > kernel.sema
+            askic --from-sema kernel.sema > roundtrip.rs
+            diff direct.rs roundtrip.rs
+            echo "sema round-trip verified" > $out
+          '';
+
+          # ── 5. Previous askic chain link works ──
           previous-askic-works = pkgs.runCommand "previous-askic-works" {
             nativeBuildInputs = [ previous-aski.packages.${system}.askic ];
           } ''
