@@ -183,13 +183,26 @@ NatalChart(SunSign(Aries) MoonSign(Cancer) Rising(Libra))
 ;; =============================================================
 ;;
 ;; Every binding creates a named sub-type. Allocated names are owned.
-;;
-;; SAME-TYPE:     @Radius/new(Value(5.0))        — name matches type
-;; SUB-TYPE:      @CircleRadius Radius/new(...)   — different name = sub-type
-;; TWO-STEP:      CircleRadius Radius             — declare slot
-;;                @CircleRadius/new(expr)          — allocate later
-;; MUTABLE:       ~@Counter U32/new(0)            — can update
-;;                ~@Counter.set([@Counter + 1])    — update
+
+Radius { Value F64 }
+
+bindings ([demo(:@Self)])
+
+bindings [Radius [
+  demo(:@Self) [
+    ;; Same-type — name matches type
+    @Radius/new(Value(5.0))
+
+    ;; Sub-type — different name = sub-type
+    @CircleRadius Radius/new(Value(5.0))
+
+    ;; Mutable — can update
+    ~@Counter U32/new(0)
+    ~@Counter.set([@Counter + 1])
+
+    StdOut @Counter
+  ]
+]]
 
 
 ;; =============================================================
@@ -367,29 +380,26 @@ add [Point [Output Point
 
 
 ;; =============================================================
-;; 17. COLLECTION OPERATIONS — regular method calls
+;; 17. COLLECTION OPERATIONS — in derive rules
 ;; =============================================================
 ;;
-;; No special syntax. Collection operations are postfix method calls
-;; parsed by the grammar as regular <postfixOps>.
+;; Collection operations in derive rules produce nested for-loops.
+;; .filter, .map, .flatMap, .chain are recognized in derive methods.
+;; For regular method bodies, use #iteration (section 24).
 ;;
-;; @Signs.filter(@Sign.Element == Fire)
-;; @Signs.map(@Sign.Element)
-;; @Signs.flatMap(@Self.Variants.filter(@V.DomainId == @Node.Id))
-;; @Pipeline.chain(@Other.Pipeline)
-;; @Signs.find(@Sign.Modality == Cardinal)
-;; @Signs.each(StdOut @Sign)
-;; @Signs.count(@Sign.Element == Fire)
-;;
-;; Collection operations in derive rules produce nested for-loops:
-;;
-;; ~@Self.VariantOfs.set(
-;;   @Self.Nodes.filter(@Node.Kind == Domain)
-;;     .flatMap(@Self.Variants.filter(@Variant.DomainId == @Node.Id)
-;;       .map(VariantOf(
-;;         VariantName(@Variant.Name)
-;;         DomainName(@Node.Name)
-;;         DomainNodeId(@Node.Id)))))
+;; Example derive method (from kernel.aski):
+
+;; derive [World [
+;;   deriveVariantOf(~@Self) [
+;;     ~@Self.VariantOfs.set(
+;;       @Self.Types.filter(@Type.Form == Domain)
+;;         .flatMap(@Self.Variants.filter(@Variant.TypeId == @Type.Id)
+;;           .map(VariantOf(
+;;             VariantName(@Variant.Name)
+;;             TypeName(@Type.Name)
+;;             TypeId(@Type.Id)))))
+;;   ]
+;; ]]
 
 
 ;; =============================================================
@@ -640,11 +650,17 @@ iterate [Items [
 ;; =============================================================
 ;;
 ;; withPush: functional append — returns new Vec with element added.
-;;   @NewVec Vec{Item}/new(@OldVec.withPush(Item(Name("x"))))
-;;   → { let mut v = old_vec; v.push(Item { name: "x" }); v }
-;;
-;; Used for building state in functional-style parsers and
-;; any code that needs immutable data flow.
+;; Used for building state in functional-style parsers.
+
+NameList { Items Vec{Item} }
+
+vecOps ([addItem(@Self @Name String) NameList])
+
+vecOps [NameList [
+  addItem(@Self @Name String) NameList [
+    ^NameList(Items(@Self.Items.withPush(Item(Name(@Name)))))
+  ]
+]]
 
 
 ;; =============================================================
