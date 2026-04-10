@@ -380,26 +380,37 @@ add [Point [Output Point
 
 
 ;; =============================================================
-;; 17. COLLECTION OPERATIONS — in derive rules
+;; 17. COLLECTION OPERATIONS — derive rules
 ;; =============================================================
 ;;
-;; Collection operations in derive rules produce nested for-loops.
-;; .filter, .map, .flatMap, .chain are recognized in derive methods.
+;; .filter, .map, .flatMap, .chain in derive methods produce nested for-loops.
 ;; For regular method bodies, use #iteration (section 24).
-;;
-;; Example derive method (from kernel.aski):
 
-;; derive [World [
-;;   deriveVariantOf(~@Self) [
-;;     ~@Self.VariantOfs.set(
-;;       @Self.Types.filter(@Type.Form == Domain)
-;;         .flatMap(@Self.Variants.filter(@Variant.TypeId == @Type.Id)
-;;           .map(VariantOf(
-;;             VariantName(@Variant.Name)
-;;             TypeName(@Type.Name)
-;;             TypeId(@Type.Id)))))
-;;   ]
-;; ]]
+SignEntry { Id I64 Name String ElementName String }
+SignIndex { SignName String ElementName String }
+
+SignWorld {
+  Signs Vec{SignEntry}
+  SignIndexes Vec{SignIndex}
+}
+
+deriveSignIndex ([
+  deriveSignIndex(~@Self)
+  derive(~@Self)
+])
+
+deriveSignIndex [SignWorld [
+  derive(~@Self) [
+    ~@Self.deriveSignIndex
+  ]
+
+  deriveSignIndex(~@Self) [
+    ~@Self.SignIndexes.set(
+      @Self.Signs.map(SignIndex(
+        SignName(@Sign.Name)
+        ElementName(@Sign.ElementName))))
+  ]
+]]
 
 
 ;; =============================================================
