@@ -12,6 +12,7 @@
       },
       "original": {
         "owner": "LiGoldragon",
+        "ref": "v0-bootstrap",
         "repo": "aski-core",
         "type": "github"
       }
@@ -19,15 +20,16 @@
     "aski-rs-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1775394164,
-        "narHash": "sha256-wlP20L8ZH6HU4y9HjT8J04NgtkpvP1AQDYwnCuNe7AU=",
+        "lastModified": 1775810908,
+        "narHash": "sha256-aTNqg0VkmQPOrg7THkYRMekVRE1+hF+exwNj8NflPf4=",
         "owner": "LiGoldragon",
         "repo": "aski-rs",
-        "rev": "cd248689be63e26c77ed391069ca5254ac286c20",
+        "rev": "24acb58dd1787bfb04f735c5bb1c5dd6e202d22f",
         "type": "github"
       },
       "original": {
         "owner": "LiGoldragon",
+        "ref": "v0.1-bootstrap",
         "repo": "aski-rs",
         "type": "github"
       }

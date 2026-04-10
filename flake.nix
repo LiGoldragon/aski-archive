@@ -11,8 +11,8 @@
     };
 
     # Component sources
-    aski-core-src = { url = "github:LiGoldragon/aski-core"; flake = false; };
-    aski-rs-src = { url = "github:LiGoldragon/aski-rs"; flake = false; };
+    aski-core-src = { url = "github:LiGoldragon/aski-core/v0-bootstrap"; flake = false; };
+    aski-rs-src = { url = "github:LiGoldragon/aski-rs/v0.1-bootstrap"; flake = false; };
   };
 
   outputs = { self, nixpkgs, flake-utils, crane, rust-overlay, aski-core-src, aski-rs-src }:
@@ -80,9 +80,8 @@
           src = filterAski aski-rs-src;
           phases = [ "unpackPhase" "patchPhase" "installPhase" ];
           patchPhase = ''
-            # Point Cargo.toml at stage-0 aski-core
-            substituteInPlace Cargo.toml \
-              --replace 'path = "../aski-core"' 'path = "${aski-core-stage0.src}"'
+            mkdir -p flake-crates
+            cp -r ${aski-core-stage0.src} flake-crates/aski-core
           '';
           installPhase = "cp -r . $out";
         };
@@ -94,12 +93,7 @@
           buildInputs = commonBuildInputs ++ [ pkgs.sqlite ];
           nativeBuildInputs = [ pkgs.pkg-config ];
           cargoExtraArgs = "--bin askic";
-
-          # Stage-0 aski-core must be findable by Cargo
-          postUnpack = ''
-            mkdir -p $(dirname $sourceRoot)/../aski-core
-            cp -r ${aski-core-stage0.src}/* $(dirname $sourceRoot)/../aski-core/
-          '';
+          ASKI_BOOTSTRAP = "1";
         };
 
         # ══════════════════════════════════════════════
@@ -130,8 +124,8 @@
           src = filterAski aski-rs-src;
           phases = [ "unpackPhase" "patchPhase" "installPhase" ];
           patchPhase = ''
-            substituteInPlace Cargo.toml \
-              --replace 'path = "../aski-core"' 'path = "${aski-core.src}"'
+            mkdir -p flake-crates
+            cp -r ${aski-core.src} flake-crates/aski-core
           '';
           installPhase = "cp -r . $out";
         };
