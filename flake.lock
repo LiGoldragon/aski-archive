@@ -81,6 +81,23 @@
         "type": "github"
       }
     },
+    "aski-rs-bootstrap-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1775926432,
+        "narHash": "sha256-xOYCOQCSPAVPWUJh4IgA4h/CAstvs9WpjSImVEF6it8=",
+        "owner": "LiGoldragon",
+        "repo": "aski-rs",
+        "rev": "cbbbd02d7540aad3d3de953b01ee3a43687c0527",
+        "type": "github"
+      },
+      "original": {
+        "owner": "LiGoldragon",
+        "ref": "askic-bootstrap",
+        "repo": "aski-rs",
+        "type": "github"
+      }
+    },
     "aski-rs-src": {
       "flake": false,
       "locked": {
@@ -509,6 +526,7 @@
     "root": {
       "inputs": {
         "aski-core-src": "aski-core-src",
+        "aski-rs-bootstrap-src": "aski-rs-bootstrap-src",
         "aski-rs-src": "aski-rs-src",
         "crane": "crane",
         "flake-utils": "flake-utils",

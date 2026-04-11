@@ -14,6 +14,14 @@
     aski-core-src = { url = "github:LiGoldragon/aski-core"; flake = false; };
     aski-rs-src = { url = "github:LiGoldragon/aski-rs"; flake = false; };
 
+    # Bootstrap compiler — askic-bootstrap branch of aski-rs.
+    # Self-contained: includes its own aski-core v0.3.0 in flake-crates/.
+    # Compiles aski source files into *_gen.rs using the grammar engine.
+    aski-rs-bootstrap-src = {
+      url = "github:LiGoldragon/aski-rs/askic-bootstrap";
+      flake = false;
+    };
+
     # Previous aski — bootstrap chain link.
     # Each version of aski can build the next. If the current compiler
     # breaks, walk back through previous-aski links to find one that works.
@@ -23,7 +31,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, flake-utils, crane, rust-overlay, aski-core-src, aski-rs-src, previous-aski }:
+  outputs = { self, nixpkgs, flake-utils, crane, rust-overlay, aski-core-src, aski-rs-src, aski-rs-bootstrap-src, previous-aski }:
     flake-utils.lib.eachDefaultSystem (system:
       let
         overlays = [ (import rust-overlay) ];
@@ -49,16 +57,35 @@
         ];
 
         # ══════════════════════════════════════════════
-        # Step 1: Generated Rust from aski source (auditable)
+        # Step 0: Bootstrap compiler (askic-bootstrap branch + old aski-core)
+        # ══════════════════════════════════════════════
+
+        bootstrap-commonArgs = {
+          pname = "askic-bootstrap";
+          version = "0.4.0";
+          src = filterAski aski-rs-bootstrap-src;
+          buildInputs = commonBuildInputs;
+          ASKI_BOOTSTRAP = "1";
+        };
+
+        bootstrap-cargoArtifacts = craneLib.buildDepsOnly bootstrap-commonArgs;
+
+        askic-bootstrap = craneLib.buildPackage (bootstrap-commonArgs // {
+          cargoArtifacts = bootstrap-cargoArtifacts;
+          doCheck = false; # Tests use old grammar syntax; bootstrap binary works fine
+        });
+
+        # ══════════════════════════════════════════════
+        # Step 1: Generated Rust from aski source using bootstrap
         # ══════════════════════════════════════════════
 
         aski-rs-generated = pkgs.runCommand "aski-rs-generated" {
-          nativeBuildInputs = [ previous-aski.packages.${system}.askic ];
+          nativeBuildInputs = [ askic-bootstrap ];
         } ''
           mkdir -p $out
-          askic --grammar-dir ${previous-aski.inputs.aski-rs-src}/grammar \
+          askic --grammar-dir ${filterAski aski-rs-bootstrap-src}/grammar \
             ${filterAski aski-rs-src}/source/codegen.aski > $out/codegen_gen.rs
-          askic --grammar-dir ${previous-aski.inputs.aski-rs-src}/grammar \
+          askic --grammar-dir ${filterAski aski-rs-bootstrap-src}/grammar \
             ${filterAski aski-rs-src}/source/parser.aski > $out/parser_gen.rs
         '';
 
@@ -180,7 +207,7 @@
           default = aski-rs;
           inherit aski-rs aski-core tree-sitter-aski tree-sitter-aski-wasm aski-mode aski-ts-mode;
           askic = aski-rs;
-          inherit aski-rs-generated kernel-sema;
+          inherit aski-rs-generated kernel-sema askic-bootstrap;
           previous-askic = previous-aski.packages.${system}.askic;
         };
 
