@@ -3,11 +3,11 @@
     "aski-core-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1775856140,
-        "narHash": "sha256-zR6ReCTeL/8gPT/OOTzGA0ytJrhkaBy+zDpIPaFL9Xk=",
+        "lastModified": 1775933713,
+        "narHash": "sha256-zIcCwJcuT+laMMgmWwemI8rxD+WgwtcQC6lGEc0h/WY=",
         "owner": "LiGoldragon",
         "repo": "aski-core",
-        "rev": "86816c433cd4153819835d068bcdf12a197d8128",
+        "rev": "a5a298b5d63a1b5866cc12d79ee2d374caec8bf1",
         "type": "github"
       },
       "original": {
@@ -84,11 +84,11 @@
     "aski-rs-bootstrap-src": {
       "flake": false,
       "locked": {
-        "lastModified": 1775927145,
-        "narHash": "sha256-vanFfPuo83vthnyQvifgxWn41UjPVHB/fzQAuEb9Gg8=",
+        "lastModified": 1775933714,
+        "narHash": "sha256-DJUSJqUdHgFiIwAlQvy6xEM9A592Ux51S5/+YhIz2mc=",
         "owner": "LiGoldragon",
         "repo": "aski-rs",
-        "rev": "a6a30a1c627645c5a49fa4325b6609b0f05a58a5",
+        "rev": "bcb7546ccb2da382ae91b4c00f847765d8d88d72",
         "type": "github"
       },
       "original": {

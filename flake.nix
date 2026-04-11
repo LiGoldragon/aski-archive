@@ -232,12 +232,13 @@
             inherit cargoArtifacts;
           });
 
-          # ── 2. askic parses kernel.aski → valid Rust with rkyv derives ──
+          # ── 2. askic parses kernel.aski → valid Rust with ParsingWorld types ──
           askic-parses-kernel = pkgs.runCommand "askic-parses-kernel" {
             nativeBuildInputs = [ aski-rs ];
           } ''
             askic ${filterAski aski-core-src}/source/kernel.aski > kernel.rs
 
+            # Core schema types
             grep -q "pub enum TypeForm" kernel.rs
             grep -q "pub struct World" kernel.rs
             grep -q "pub fn derive" kernel.rs
@@ -246,7 +247,39 @@
             grep -q "pub enum RustSpan" kernel.rs
             test $(grep -c "pub struct World" kernel.rs) -eq 1
 
+            # ParsingWorld types
+            grep -q "pub enum CtxKind" kernel.rs
+            grep -q "pub enum ParseStatus" kernel.rs
+            grep -q "pub struct ParseNode" kernel.rs
+            grep -q "pub struct ParseChild" kernel.rs
+            grep -q "parse_nodes" kernel.rs
+            grep -q "parse_children" kernel.rs
+
+            # No Rust keyword collisions (r# escaping works)
+            ! grep -q "for type " kernel.rs
+
             echo "askic parses kernel.aski" > $out
+          '';
+
+          # ── 2b. Bootstrap compiles kernel.aski without helpers import ──
+          bootstrap-parses-kernel = pkgs.runCommand "bootstrap-parses-kernel" {
+            nativeBuildInputs = [ askic-bootstrap ];
+          } ''
+            askic --grammar-dir ${filterAski aski-rs-bootstrap-src}/grammar --rkyv \
+              ${filterAski aski-core-src}/source/kernel.aski > kernel.rs
+
+            # ParsingWorld types present
+            grep -q "pub enum CtxKind" kernel.rs
+            grep -q "pub struct ParseNode" kernel.rs
+            grep -q "pub struct ParseChild" kernel.rs
+
+            # No helpers import (kernel has no FFI)
+            ! grep -q "use crate::helpers" kernel.rs
+
+            # Keywords escaped
+            ! grep -q "for type " kernel.rs
+
+            echo "bootstrap parses kernel.aski" > $out
           '';
 
           # ── 3. aski-core builds with askic (full cargo build + rkyv) ──
