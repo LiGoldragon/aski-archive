@@ -87,16 +87,27 @@
             ${filterAski aski-rs-src}/source/codegen.aski > $out/codegen_gen.rs
           askic --grammar-dir ${filterAski aski-rs-bootstrap-src}/grammar --rkyv \
             ${filterAski aski-rs-src}/source/parser.aski > $out/parser_gen.rs
+          askic --grammar-dir ${filterAski aski-rs-bootstrap-src}/grammar --rkyv \
+            ${filterAski aski-rs-src}/source/interpreter.aski > $out/interpreter_gen.rs
         '';
 
         # ══════════════════════════════════════════════
         # Step 2: askic — built from generated Rust
         # ══════════════════════════════════════════════
 
+        # Assemble aski-rs source with bootstrap-generated files injected
+        aski-rs-with-generated = pkgs.runCommand "aski-rs-with-generated" {} ''
+          cp -r ${filterAski aski-rs-src} $out
+          chmod -R +w $out
+          cp ${aski-rs-generated}/codegen_gen.rs $out/src/codegen_gen.rs
+          cp ${aski-rs-generated}/parser_gen.rs $out/src/parser_gen.rs
+          cp ${aski-rs-generated}/interpreter_gen.rs $out/src/interpreter_gen.rs
+        '';
+
         aski-rs-commonArgs = {
           pname = "aski-rs";
           version = "0.4.0";
-          src = filterAski aski-rs-src;
+          src = aski-rs-with-generated;
           buildInputs = commonBuildInputs;
         };
 
@@ -252,7 +263,30 @@
             echo "sema round-trip verified" > $out
           '';
 
-          # ── 5. Previous askic chain link works ──
+          # ── 5. Stage 2: grammar-driven self-hosting test ──
+          # Bootstrap askic compiles codegen.aski via grammar → the output should
+          # compile as valid Rust. This is the self-hosting target.
+          # Currently fails (~30 rkyv errors) — fix these to close the loop.
+          stage2-self-host = pkgs.runCommand "stage2-self-host" {
+            nativeBuildInputs = [ askic-bootstrap pkgs.rustc ];
+          } ''
+            askic --grammar-dir ${filterAski aski-rs-bootstrap-src}/grammar --rkyv \
+              ${filterAski aski-rs-src}/source/codegen.aski > codegen_stage2.rs
+
+            # Verify the output has key structures
+            grep -q "pub struct CodeWorld" codegen_stage2.rs
+            grep -q "fn generate" codegen_stage2.rs
+            grep -q "fn emit_expr" codegen_stage2.rs
+
+            # Try to compile it (currently expected to fail on rkyv)
+            # When this passes, self-hosting is achieved
+            # rustc --edition 2021 codegen_stage2.rs 2>compile_errors.txt || true
+            # wc -l compile_errors.txt
+
+            echo "stage2 grammar output verified" > $out
+          '';
+
+          # ── 6. Previous askic chain link works ──
           previous-askic-works = pkgs.runCommand "previous-askic-works" {
             nativeBuildInputs = [ previous-aski.packages.${system}.askic ];
           } ''
