@@ -276,7 +276,7 @@ describe [Element [
 ;;
 ;; (pattern) result              Commit — match and return
 ;; [pattern] result              Backtrack — try, fail = next arm
-;; [pattern | @Rest] result      Destructure — split sequence, bind tail
+;; [pattern / @Rest] result      Destructure — split sequence, bind tail
 
 ;; Or-pattern
 categorize [Element [
@@ -301,10 +301,10 @@ classify [Element [
 ;; Destructure — split sequence, bind tail
 parse [Tokens [
   param(:@Self) Pair (|
-    [Colon At Self  | @Rest]  BorrowSelf
-    [Tilde At Self  | @Rest]  MutBorrowSelf
-    [At @Name @Type | @Rest]  Named(@Name @Type)
-    [At @Name       | @Rest]  Owned(@Name)
+    [Colon At Self  / @Rest]  BorrowSelf
+    [Tilde At Self  / @Rest]  MutBorrowSelf
+    [At @Name @Type / @Rest]  Named(@Name @Type)
+    [At @Name       / @Rest]  Owned(@Name)
   |)
 ]]
 
@@ -439,20 +439,20 @@ deriveSignIndex [SignWorld [
 ;; which gives the World data.
 ;;
 ;; <Name> { arms } — Saturn braces for the rule body (structure)
-;; [pattern | @Rest] Result — Luna brackets for each arm's pattern
+;; [pattern / @Rest] Result — Luna brackets for each arm's pattern
 ;;
 ;; Rules are live — defined inline, immediately available for parsing.
 ;; Rules are scoped — travel with their types through imports.
 ;; Rules are overridable — a module can redefine rules within its scope.
 
 <param> {
-  [Colon At "Self" | @Rest]            BorrowSelf @Rest
-  [Tilde At "Self" | @Rest]            MutBorrowSelf @Rest
-  [Colon At @Name | @Rest]             Borrow(@Name) @Rest
-  [Tilde At @Name | @Rest]             MutBorrow(@Name) @Rest
-  [At "Self" | @Rest]                  OwnedSelf @Rest
-  [At @Name <typeRef> | @Rest]         Named(@Name <typeRef>) @Rest
-  [At @Name | @Rest]                   Owned(@Name) @Rest
+  [Colon At "Self" / @Rest]            BorrowSelf @Rest
+  [Tilde At "Self" / @Rest]            MutBorrowSelf @Rest
+  [Colon At @Name / @Rest]             Borrow(@Name) @Rest
+  [Tilde At @Name / @Rest]             MutBorrow(@Name) @Rest
+  [At "Self" / @Rest]                  OwnedSelf @Rest
+  [At @Name <typeRef> / @Rest]         Named(@Name <typeRef>) @Rest
+  [At @Name / @Rest]                   Owned(@Name) @Rest
 }
 
 ;; Pattern elements:
@@ -462,7 +462,7 @@ deriveSignIndex [SignWorld [
 ;;   @Name         Bind — capture an identifier (PascalCase or camelCase)
 ;;   @Type         BindType — capture PascalCase only (for type references)
 ;;   @Lit          BindLit — capture a literal (integer, float, string)
-;;   | @Rest       Rest — everything after this point
+;;   / @Rest       Rest — everything after this point
 
 ;; Result side:
 ;;   Constructor(@args <rules>)  — builds an AST node
@@ -697,9 +697,10 @@ Main [
 ;;  7. ?                  error propagation (postfix)
 ;;  8. ^ #                return/iteration (lowest)
 ;;
-;; Implemented as rule nesting in grammar/expr.aski:
-;; expr -> or -> and -> equality -> comparison -> additive
-;;      -> multiplicative -> postfix -> atom
+;; Implemented as flat Pratt-style rules in grammar/expr.aski:
+;; expr -> postfix ops     (one rule for all infix operators)
+;; postfix -> atom postfixOps  (dot chains, error prop, ranges)
+;; FoldLeft sorts precedence via operator binding power.
 
 
 ;; =============================================================
