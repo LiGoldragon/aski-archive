@@ -83,9 +83,9 @@
           nativeBuildInputs = [ askic-bootstrap ];
         } ''
           mkdir -p $out
-          askic --grammar-dir ${filterAski aski-rs-bootstrap-src}/grammar \
+          askic --grammar-dir ${filterAski aski-rs-bootstrap-src}/grammar --rkyv \
             ${filterAski aski-rs-src}/source/codegen.aski > $out/codegen_gen.rs
-          askic --grammar-dir ${filterAski aski-rs-bootstrap-src}/grammar \
+          askic --grammar-dir ${filterAski aski-rs-bootstrap-src}/grammar --rkyv \
             ${filterAski aski-rs-src}/source/parser.aski > $out/parser_gen.rs
         '';
 
