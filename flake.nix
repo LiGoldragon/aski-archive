@@ -1,152 +1,79 @@
 {
-  description = "aski — delimiter-typed language with CozoDB backend";
+  description = "aski — delimiter-typed language, synth-driven compiler";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-utils.url = "github:numtide/flake-utils";
-    crane.url = "github:ipetkov/crane";
-    rust-overlay = {
-      url = "github:oxalica/rust-overlay";
+    fenix = {
+      url = "github:nix-community/fenix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
+    crane.url = "github:ipetkov/crane";
 
     aski-core-src = { url = "github:LiGoldragon/aski-core"; flake = false; };
-    aski-rs-src = { url = "github:LiGoldragon/aski-rs"; flake = false; };
 
-    # Bootstrap compiler — askic-bootstrap branch of aski-rs.
+    # Bootstrap compiler — askic-bootstrap branch
     aski-rs-bootstrap-src = {
       url = "github:LiGoldragon/aski-rs/askic-bootstrap";
       flake = false;
     };
-
-    # Previous aski — bootstrap chain link.
-    previous-aski = {
-      url = "github:Criome/aski/b2bf4c87601b5a5a17fb56d315777cdf1ed804ef";
-    };
   };
 
-  outputs = { self, nixpkgs, flake-utils, crane, rust-overlay, aski-core-src, aski-rs-src, aski-rs-bootstrap-src, previous-aski }:
+  outputs = { self, nixpkgs, flake-utils, fenix, crane, aski-core-src, aski-rs-bootstrap-src }:
     flake-utils.lib.eachDefaultSystem (system:
       let
-        overlays = [ (import rust-overlay) ];
-        pkgs = import nixpkgs { inherit system overlays; };
-        rustToolchain = pkgs.rust-bin.stable.latest.default;
-        craneLib = (crane.mkLib pkgs).overrideToolchain rustToolchain;
+        pkgs = nixpkgs.legacyPackages.${system};
+        toolchain = fenix.packages.${system}.stable.toolchain;
+        craneLib = (crane.mkLib pkgs).overrideToolchain toolchain;
 
-        askiFilter = path: type:
-          (craneLib.filterCargoSources path type)
-          || (builtins.match ".*\\.aski$" path != null);
-
-        filterAski = src: pkgs.lib.cleanSourceWith {
-          inherit src;
-          filter = askiFilter;
+        bootstrapSrc = pkgs.lib.cleanSourceWith {
+          src = aski-rs-bootstrap-src;
+          filter = path: type:
+            (craneLib.filterCargoSources path type) ||
+            (builtins.match ".*\\.aski$" path != null) ||
+            (builtins.match ".*\\.synth$" path != null);
         };
-
-        commonBuildInputs = pkgs.lib.optionals pkgs.stdenv.isDarwin [
-          pkgs.libiconv
-        ];
-
-        # ── Bootstrap compiler ──────────────────────────
 
         bootstrap-commonArgs = {
-          pname = "askic-bootstrap";
-          version = "0.4.0";
-          src = filterAski aski-rs-bootstrap-src;
-          buildInputs = commonBuildInputs;
-          ASKI_BOOTSTRAP = "1";
+          pname = "askic";
+          version = "0.15.0";
+          src = bootstrapSrc;
         };
 
-        askic-bootstrap = craneLib.buildPackage (bootstrap-commonArgs // {
-          cargoArtifacts = craneLib.buildDepsOnly bootstrap-commonArgs;
-          doCheck = false;
-        });
+        cargoArtifacts = craneLib.buildDepsOnly bootstrap-commonArgs;
 
-        # ── Generate Rust from aski source ──────────────
-
-        aski-rs-generated = pkgs.runCommand "aski-rs-generated" {
-          nativeBuildInputs = [ askic-bootstrap ];
-        } ''
-          mkdir -p $out
-          askic --grammar-dir ${filterAski aski-rs-bootstrap-src}/grammar --rkyv \
-            ${filterAski aski-rs-src}/source/codegen.aski > $out/codegen_gen.rs
-          askic --grammar-dir ${filterAski aski-rs-bootstrap-src}/grammar --rkyv \
-            ${filterAski aski-rs-src}/source/parser.aski > $out/parser_gen.rs
-          askic --grammar-dir ${filterAski aski-rs-bootstrap-src}/grammar --rkyv \
-            ${filterAski aski-rs-src}/source/interpreter.aski > $out/interpreter_gen.rs
-        '';
-
-        # ── askic — built from generated Rust ───────────
-
-        aski-rs-with-generated = pkgs.runCommand "aski-rs-with-generated" {} ''
-          cp -r ${filterAski aski-rs-src} $out
-          chmod -R +w $out
-          cp ${aski-rs-generated}/codegen_gen.rs $out/src/codegen_gen.rs
-          cp ${aski-rs-generated}/parser_gen.rs $out/src/parser_gen.rs
-          cp ${aski-rs-generated}/interpreter_gen.rs $out/src/interpreter_gen.rs
-        '';
-
-        aski-rs-commonArgs = {
-          pname = "aski-rs";
-          version = "0.4.0";
-          src = aski-rs-with-generated;
-          buildInputs = commonBuildInputs;
-        };
-
-        cargoArtifacts = craneLib.buildDepsOnly aski-rs-commonArgs;
-
-        aski-rs = craneLib.buildPackage (aski-rs-commonArgs // {
+        askic = craneLib.buildPackage (bootstrap-commonArgs // {
           inherit cargoArtifacts;
         });
 
-        # ── Sema binary from kernel.aski ────────────────
+        synth-dir = "${aski-core-src}/source";
 
-        kernel-sema = pkgs.runCommand "kernel-sema" {
-          nativeBuildInputs = [ aski-rs ];
-        } ''
-          mkdir -p $out
-          askic --sema ${filterAski aski-core-src}/source/kernel.aski > $out/kernel.sema
-          askic ${filterAski aski-core-src}/source/kernel.aski > $out/kernel.rs
-        '';
-
-        # ── aski-core — built using askic ───────────────
-
-        aski-core = craneLib.buildPackage {
-          pname = "aski-core";
-          version = "0.1.0";
-          src = filterAski aski-core-src;
-          buildInputs = commonBuildInputs;
-          nativeBuildInputs = [ aski-rs ];
+        # ── Roundtrip test ─────────────────────────────
+        roundtrip-test = import "${aski-rs-bootstrap-src}/tests/roundtrip.nix" {
+          inherit pkgs aski-core-src;
+          askic = askic;
+          rustc = toolchain;
         };
-
-        # ── Editor support ──────────────────────────────
-
-        editor = import ./nix/editor.nix { inherit pkgs; };
 
       in {
         packages = {
-          default = aski-rs;
-          inherit aski-rs aski-core;
-          inherit (editor) tree-sitter-aski tree-sitter-aski-wasm aski-mode aski-ts-mode;
-          askic = aski-rs;
-          inherit aski-rs-generated kernel-sema askic-bootstrap;
-          previous-askic = previous-aski.packages.${system}.askic;
+          default = askic;
+          inherit askic;
         };
 
-        checks = import ./nix/checks.nix {
-          inherit pkgs craneLib filterAski;
-          inherit aski-rs aski-rs-commonArgs cargoArtifacts;
-          inherit aski-core askic-bootstrap;
-          inherit aski-core-src aski-rs-src aski-rs-bootstrap-src;
-          inherit previous-aski system;
+        checks = {
+          # Unit tests pass
+          askic-tests = craneLib.cargoTest (bootstrap-commonArgs // {
+            inherit cargoArtifacts;
+          });
+
+          # Generated Rust compiles with rustc
+          roundtrip = roundtrip-test;
         };
 
         devShells.default = craneLib.devShell {
           checks = self.checks.${system};
-          packages = with pkgs; [
-            tree-sitter
-            nodejs
-            rust-analyzer
-          ] ++ [ aski-rs ];
+          packages = with pkgs; [ rust-analyzer ];
         };
       }
     );
