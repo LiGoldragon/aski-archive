@@ -90,7 +90,8 @@ Root
 │                              → {| |} nested struct
 ├── {| Const |}     → inline: Type @Value
 ├── (| Ffi |)       → Ffi → Signature → Param, Type
-└── [| Process |]   → Body → Statement
+├── [| Process |]   → Body → Statement
+└── Newtype         → (bare) PascalCase followed by Type
 ```
 
 

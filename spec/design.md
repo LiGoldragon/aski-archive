@@ -118,6 +118,21 @@ nested structs) creates arbitrarily deep scope chains. Name
 resolution walks up from the current scope toward root. First
 match wins (shadowing).
 
+Nested type declarations can shadow outer names. An inner
+`State` inside `Engine` is a different type from an outer
+`State` — the scope tree distinguishes them. Access the inner
+one through the parent: `Engine.State`.
+
+Exports only reference names declared at the module's own
+scope level. A name buried inside a nested definition is not
+directly exportable — it is reachable through its parent.
+
+In bodies, `@Name` resolves against the scope chain. If the
+name exists in an ancestor scope, `@Name` is an instance of
+that existing type. If it doesn't exist, `@Name` declares a
+new local type. Shadowing via `@` is not possible — use a
+different name.
+
 
 ## Enums Come From Data
 

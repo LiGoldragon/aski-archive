@@ -20,9 +20,10 @@
 {| |}   Const
 (| |)   FFI
 [| |]   Process
+(bare)  Newtype — PascalCase Type (undelimited)
 ```
 
-ALL SIX USED.
+ALL SIX USED. Newtype is the only undelimited root construct.
 
 
 ## Domain.synth — Inside (Domain ...)

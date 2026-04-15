@@ -13,13 +13,14 @@
 ;;   # = iterate         ? = try-unwrap (postfix)
 ;;   & = trait combinator
 ;;
-;; Delimiters at root:
+;; At root:
 ;;   ()      Module (first, required), Domain, TraitDecl
 ;;   []      TraitImpl
 ;;   {}      Struct
 ;;   {| |}   Const
 ;;   (| |)   FFI
 ;;   [| |]   Process
+;;   (bare)  Newtype — PascalCase followed by Type
 ;;
 ;; Delimiters in body:
 ;;   ()      Group, Constructor
@@ -73,12 +74,20 @@
 
 
 ;; =============================================================
+;; NEWTYPES — undelimited, PascalCase followed by Type
+;; =============================================================
+
+Counter U32
+Meters F64
+Items [Vec Item]
+
+
+;; =============================================================
 ;; STRUCTS
 ;; =============================================================
 
 {Point (Horizontal F64) (Vertical F64)}
 {Addition (Left U32) (Right U32)}
-{Radius (Value F64)}
 
 ;; self-typed fields (name IS the type)
 {Item Name}
