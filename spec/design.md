@@ -11,7 +11,7 @@ There are no variables in aski. What other languages call a
 "variable declaration" or "allocation" is a **type instance
 declaration**.
 
-`@Counter U32:new(0)` does not allocate a variable named
+`@Counter U32/new(0)` does not allocate a variable named
 `counter` of type `U32`. It declares a newtype `Counter`
 wrapping a `U32` instance. The `@` sigil means "this is a
 thing now" — it brings a type into existence and creates an

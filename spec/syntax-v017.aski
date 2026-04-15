@@ -4,14 +4,14 @@
 ;; Dialects define positions. Six delimiter pairs.
 ;;
 ;; There are no variables. @ declares a type instance.
-;; @Counter U32:new(0) declares newtype Counter wrapping U32.
+;; @Counter U32/new(0) declares newtype Counter wrapping U32.
 ;; PascalCase after @ always — it is a THING, not an action.
 ;;
 ;; Sigils:
 ;;   @ = instance        : = borrow
 ;;   ~ = mutable         $ = type parameter
 ;;   # = iterate         ? = try-unwrap (postfix)
-;;   & = trait combinator
+;;   & = trait combinator / = path (Type/Variant)
 ;;
 ;; At root:
 ;;   ()      Module (first, required), Domain, TraitDecl
@@ -88,12 +88,6 @@ Items [Vec Item]
 
 {Point (Horizontal F64) (Vertical F64)}
 {Addition (Left U32) (Right U32)}
-
-;; self-typed fields (name IS the type)
-{Item Name}
-
-;; type application in struct field
-{Items (List [Vec Item])}
 
 ;; nested struct inside struct
 {Drawing
@@ -185,8 +179,8 @@ Items [Vec Item]
 
 [bindings Radius [
   (demo :@Self [
-    @R Radius:new(5.0)
-    ~@Counter U32:new(0)
+    @R Radius/new(5.0)
+    ~@Counter U32/new(0)
     ~@Counter.set [@Counter + 1]
     @Counter
   ])
@@ -216,9 +210,9 @@ Items [Vec Item]
 [lookup Table [
   (find :@Self @Key String [Option String] [
     (| @Self.containsKey(@Key)
-      (False) [| Option:None |]
+      (False) [| Option/None |]
     |)
-    Option:Some(@Self.get(@Key))
+    Option/Some(@Self.get(@Key))
   ])
 ]]
 
@@ -273,7 +267,7 @@ Items [Vec Item]
 [compiler Compiler [
   (compileRust ~@Self @Files [Vec String] String [
     @Result @Self.compileFiles(@Files)?
-    @Ctx CodegenContext:new(@Result.Sema @Result.Names)
+    @Ctx CodegenContext/new(@Result.Sema @Result.Names)
     @Ctx.codegen
   ])
 ]]
@@ -284,7 +278,7 @@ Items [Vec Item]
 ;; =============================================================
 
 [|
-  @MyElement Element:Fire
+  @MyElement Element/Fire
   StdOut @MyElement.describe
 |]
 
@@ -296,7 +290,7 @@ Items [Vec Item]
 ;; hello.main:
 ;;   [Elements Element Quality describe]
 ;;   [Math Addition compute]
-;;   @MyElement Element:Fire
-;;   @Sum Addition:new(3 7)
+;;   @MyElement Element/Fire
+;;   @Sum Addition/new(3 7)
 ;;   StdOut @MyElement.describe
 ;;   StdOut @Sum.add
