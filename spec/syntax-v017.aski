@@ -23,7 +23,6 @@
 ;;   (bare)  Newtype — PascalCase followed by Type
 ;;
 ;; Delimiters in body:
-;;   ()      Constructor
 ;;   []      Block, InlineEval, TypeApplication
 ;;   {}      Loop, StructConstruct
 ;;   {| |}   Iteration

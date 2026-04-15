@@ -1,4 +1,4 @@
-# Delimiter Budget — Per Dialect (Final)
+# Delimiter Budget — Per Dialect
 
 ## The Six Delimiter Pairs
 
@@ -29,28 +29,28 @@ ALL SIX USED. Newtype is the only undelimited root construct.
 ## Domain.synth — Inside (Domain ...)
 
 ```
-()      data-carrying variant                 EXISTING
-{}      struct variant                        EXISTING
-[]      type application in variant payload   NEW
-(| |)   nested domain definition              NEW
-{| |}   nested struct definition              NEW
-[| |]   free                                  RESERVE
+()      data-carrying variant
+{}      struct variant
+[]      type application in variant payload
+(| |)   nested domain definition
+{| |}   nested struct definition
+[| |]   free
 ```
 
 
 ## Struct.synth — Inside {Struct ...}
 
 ```
-()      typed field                           NEW
+()      typed field
 {}      (enclosing)
-[]      type application in field type        NEW (via Type.synth)
-(| |)   nested domain definition              NEW
-{| |}   nested struct definition              NEW
-[| |]   free                                  RESERVE
+[]      type application in field type (via Type.synth)
+(| |)   nested domain definition
+{| |}   nested struct definition
+[| |]   free
 ```
 
 
-## Type.synth — Type expressions (NEW)
+## Type.synth — Type expressions
 
 ```
 []      type application: [Vec Element]
@@ -63,8 +63,8 @@ $       dispatches to GenericParam.synth
 ## TraitDecl.synth — Inside (trait ...)
 
 ```
-()      signature                             EXISTING
-[]      signature block                       EXISTING
+()      signature
+[]      signature block
 {}      free
 {| |}   free
 (| |)   free
@@ -75,7 +75,7 @@ $       dispatches to GenericParam.synth
 ## TraitImpl.synth — Inside [trait ...]
 
 ```
-[]      type impl block                       EXISTING
+[]      type impl block
 ()      free
 {}      free
 {| |}   free
@@ -94,9 +94,9 @@ $       dispatches to GenericParam.synth
 ## Method.synth — Inside (method ...)
 
 ```
-[]      body (block)                          EXISTING
-(| |)   match body                            EXISTING
-[| |]   tail block                            EXISTING
+[]      body (block)
+(| |)   match body
+[| |]   tail block
 ()      free
 {}      free
 {| |}   free
@@ -106,23 +106,25 @@ $       dispatches to GenericParam.synth
 ## Statement.synth — Inside body
 
 ```
-{}      loop                                  NEW
-{| |}   iteration                             NEW
-[| |]   early return                          EXISTING
-()      constructor (via Expr → ExprAtom)
+{}      loop
+{| |}   iteration
+[| |]   early return
+()      arguments (via Expr → ExprPostfix)
 []      inline eval (via Expr → ExprAtom)
 (| |)   match (via Expr → ExprAtom)
 ```
+
+ALL SIX USED (three direct, three via Expr).
 
 
 ## ExprAtom.synth — Leaf expressions
 
 ```
-[]      inline eval                           EXISTING
-(| |)   match expression                      EXISTING
-{| |}   loop expression                       EXISTING
+[]      inline eval
+{}      loop expression
+(| |)   match expression
 ()      free
-{}      free
+{| |}   free
 [| |]   free
 ```
 
@@ -130,8 +132,8 @@ $       dispatches to GenericParam.synth
 ## Instance.synth / Mutation.synth
 
 ```
-()      expression                            EXISTING
-[]      free (available for type application)
+()      expression
+[]      free
 {}      free
 {| |}   free
 (| |)   free
