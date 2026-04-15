@@ -106,12 +106,12 @@ $       dispatches to GenericParam.synth
 ## Statement.synth — Inside body
 
 ```
-{}      iteration                             NEW
-{| |}   loop                                  EXISTING
+{}      loop                                  NEW
+{| |}   iteration                             NEW
 [| |]   early return                          EXISTING
-()      free
-[]      free
-(| |)   free
+()      free (constructor via Expr)
+[]      free (inline eval via Expr)
+(| |)   free (match via Expr)
 ```
 
 
