@@ -1,8 +1,8 @@
 /// <reference types="tree-sitter-cli/dsl" />
 // @ts-check
 
-// Aski v0.13 — tree-sitter grammar
-// Authoritative spec: encoder/design/v0.13/syntax.aski
+// Aski tree-sitter grammar (v0.13 — needs update to v0.16)
+// Current spec: spec/syntax.aski
 
 const PREC = {
   RETURN:      1,
