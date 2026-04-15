@@ -11,9 +11,9 @@
 ;;   & = trait combinator
 ;;
 ;; Delimiters at root:
-;;   ()    Domain, TraitDecl
+;;   ()    Module (first, required), Domain, TraitDecl
 ;;   []    TraitImpl
-;;   {}    Module (camelCase), Struct (PascalCase)
+;;   {}    Struct
 ;;   {||}  Const
 ;;   (||)  FFI
 ;;   [||]  Process
@@ -31,7 +31,7 @@
 ;; MODULE
 ;; =============================================================
 
-{elements Element Quality describe [Core ParseState Token]}
+(Elements Element Quality describe [Core ParseState Token])
 
 
 ;; =============================================================
