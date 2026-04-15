@@ -149,10 +149,9 @@ Name domains are defined in `core/name.aski`.
 ## PascalCase and camelCase
 
 PascalCase = things. Types, domains, structs, modules,
-variants, type parameters, instances.
+variants, fields, type parameters, instances.
 
-camelCase = actions. Traits, methods, fields, bindings that
-DO things.
+camelCase = actions. Traits, methods.
 
 This is not convention — it is syntax. The parser distinguishes
 PascalCase from camelCase tokens and dispatches differently.
