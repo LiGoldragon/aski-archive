@@ -1,30 +1,29 @@
 # aski
 
-The language that specifies sema. Six delimiters, no keywords, grammar
-rules as compiler. Everything is a domain. The World IS the code.
+The human-readable notation for sema. Six delimiters, no keywords,
+synth-driven grammar. Aski is how sema becomes visible.
 
 ## What Aski Is
 
-Aski is how you define sema types. Domains, structs, traits, methods,
-grammar rules — all specified in aski syntax. The compiler reads aski,
-builds a World (typed binary rkyv), and codegen emits Rust.
+Sema is a fully-specified binary code — pure typed structure, no strings.
+At first it uses portable rkyv encoding. Sema IS the artifact.
 
-Aski is not just for samskara or nexus — it's the specification language
-for every sema type that will ever exist, from knowledge schemas to
-multimedia compositions.
+Aski is how you visualize sema. It projects sema's binary structure into
+readable, writable text. The compiler reads aski and produces .sema
+(pure binary) + .aski-table.sema (name projection). Codegen and deparse
+are further projections from .sema into Rust or back to aski text.
 
 ## Design Principles
 
-- Grammar rules ARE the compiler — they define how aski reads itself
+- Sema is the source of truth — aski is a projection
+- Grammar rules ARE the compiler — 28 synth dialect files define parsing
 - No keywords — every symbol carries meaning
 - Six delimiters, context-dependent per dialect:
   Root: () Domain/Trait [] TraitImpl {} Module/Struct {||} Const (||) FFI [||] Process
-  Body: () Group/Constructor [] Block {} StructConstruct {||} Loop (||) Match [||] EarlyReturn
+  Body: () Group [] Block {} StructConstruct {||} Loop (||) Match [||] EarlyReturn
 - PascalCase = nouns (domains, types), camelCase = verbs (traits, methods)
-- Move by default, borrow is the exception
-- Everything is a domain. World is the top-level Domain
-- Binary first — rkyv snapshots are canonical. Strings are projections
-- String — boundary-only text (interior data = domain ordinals)
+- No strings in sema — enum discriminants ARE the bytes
+- Strings are boundary-only (name tables are projections, not sources)
 
 ## Dialects
 
@@ -34,9 +33,9 @@ nexus is an aski dialect — same six delimiters, different roles
 
 ## Key Files
 
-- `encoder/design/v0.16/syntax.aski` — current v0.16 spec (positional dialects, no /)
-- `encoder/design/v0.16/dialect-tree.md` — complete dialect tree (28 synth files)
-- `encoder/design/v0.15/` — historical (v0.15 design research)
+- `spec/syntax.aski` — v0.16 language spec
+- `spec/pipeline.md` — three-stage compiler spec (1885 lines)
+- `spec/dialect-tree.md` — 28 dialect hierarchy
 
 ## VCS
 
