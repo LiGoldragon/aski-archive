@@ -9,15 +9,20 @@ Synth is part of the aski language family. No newline
 significance. Whitespace is only a token separator.
 
 
-## Synth Operates on Tokens
+## Space Is Significant
 
-Synth rules match against the **token stream** produced by
-the lexer, not against raw characters. Whitespace in aski
-source is consumed by the lexer — synth never sees it.
+Space in a synth rule means space is allowed in source.
+No space means tokens must be adjacent.
 
-This means synth cannot enforce adjacency. `Element/Fire`
-and `Element / Fire` produce the same three tokens
-(`Element`, `/`, `Fire`) and match the same synth rule.
+```synth
+@Type / @Variant          ;; matches: Element / Fire
+@Type/@Variant            ;; matches: Element/Fire
+@Type / @Variant          ;; does NOT match: Element/Fire
+```
+
+The engine checks token spans to enforce adjacency.
+`Element/Fire` — the `/` starts where `Element` ends.
+`Element / Fire` — there are gaps between spans.
 
 
 ## File Structure
@@ -182,8 +187,6 @@ try each alternative until one matches.
 
 ## Synth Does NOT Handle
 
-- **Adjacency** — synth operates on tokens. Whether tokens
-  are adjacent in source is invisible to synth.
 - **Grouping for repetition** — `()` in synth always means
   "match paren delimiter." Use `//` recursion instead.
 - **Expression precedence** — handled by the dialect chain
