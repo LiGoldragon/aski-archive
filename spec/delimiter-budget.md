@@ -108,12 +108,10 @@ $       dispatches to GenericParam.synth
 ```
 {}      loop
 {| |}   iteration
-^       early return (sigil, not delimiter)
-~@      mutation (sigil)
-@       instance (sigil)
 ()      arguments (via Expr → ExprPostfix)
 []      inline eval (via Expr → ExprAtom)
 (| |)   match (via Expr → ExprAtom)
+[| |]   free
 ```
 
 
