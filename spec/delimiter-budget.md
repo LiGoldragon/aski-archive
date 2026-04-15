@@ -106,11 +106,11 @@ $       dispatches to GenericParam.synth
 ## Statement.synth — Inside body
 
 ```
-[]      iteration body                        EXISTING
+{}      iteration                             NEW
 {| |}   loop                                  EXISTING
 [| |]   early return                          EXISTING
 ()      free
-{}      free
+[]      free
 (| |)   free
 ```
 
@@ -118,10 +118,10 @@ $       dispatches to GenericParam.synth
 ## ExprAtom.synth — Leaf expressions
 
 ```
-()      grouping                              EXISTING
 []      inline eval                           EXISTING
 (| |)   match expression                      EXISTING
 {| |}   loop expression                       EXISTING
+()      free
 {}      free
 [| |]   free
 ```

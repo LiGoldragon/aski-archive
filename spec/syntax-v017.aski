@@ -10,7 +10,7 @@
 ;; Sigils:
 ;;   @ = instance        : = borrow
 ;;   ~ = mutable         $ = type parameter
-;;   # = iterate         ? = try-unwrap (postfix)
+;;                        ? = try-unwrap (postfix)
 ;;   & = trait combinator / = path (Type/Variant)
 ;;
 ;; At root:
@@ -23,9 +23,9 @@
 ;;   (bare)  Newtype — PascalCase followed by Type
 ;;
 ;; Delimiters in body:
-;;   ()      Group, Constructor
+;;   ()      Constructor
 ;;   []      Block, InlineEval, TypeApplication
-;;   {}      StructConstruct
+;;   {}      Iteration, StructConstruct
 ;;   {| |}   Loop
 ;;   (| |)   Match
 ;;   [| |]   Early return
@@ -218,12 +218,12 @@ Items [Vec Item]
 
 
 ;; =============================================================
-;; ITERATION — #source [body]
+;; ITERATION — {source [body]}
 ;; =============================================================
 
 [iterate Items [
   (printAll :@Self [
-    #@Self.List.Item [StdOut @Item.Name]
+    {@Self.List.Item [StdOut @Item.Name]}
   ])
 ]]
 
