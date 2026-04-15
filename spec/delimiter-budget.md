@@ -108,13 +108,13 @@ $       dispatches to GenericParam.synth
 ```
 {}      loop
 {| |}   iteration
-[| |]   early return
+^       early return (sigil, not delimiter)
+~@      mutation (sigil)
+@       instance (sigil)
 ()      arguments (via Expr → ExprPostfix)
 []      inline eval (via Expr → ExprAtom)
 (| |)   match (via Expr → ExprAtom)
 ```
-
-ALL SIX USED (three direct, three via Expr).
 
 
 ## ExprAtom.synth — Leaf expressions
@@ -122,9 +122,9 @@ ALL SIX USED (three direct, three via Expr).
 ```
 []      inline eval
 {}      loop expression
+{| |}   iteration expression
 (| |)   match expression
 ()      free
-{| |}   free
 [| |]   free
 ```
 

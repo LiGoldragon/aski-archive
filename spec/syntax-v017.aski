@@ -10,7 +10,7 @@
 ;; Sigils:
 ;;   @ = instance        : = borrow
 ;;   ~ = mutable         $ = type parameter
-;;                        ? = try-unwrap (postfix)
+;;   ^ = early return     ? = try-unwrap (postfix)
 ;;   & = trait combinator / = path (Type/Variant)
 ;;
 ;; At root:
@@ -27,7 +27,7 @@
 ;;   {}      Loop, StructConstruct
 ;;   {| |}   Iteration
 ;;   (| |)   Match
-;;   [| |]   Early return
+;;   ^       Early return (sigil)
 ;;
 ;; Delimiters in definitions (recursive nesting):
 ;;   (| |)   Nested domain inside domain/struct
@@ -203,13 +203,13 @@ Items [Vec Item]
 
 
 ;; =============================================================
-;; EARLY RETURN — [| expr |]
+;; EARLY RETURN — ^expr
 ;; =============================================================
 
 [lookup Table [
   (find :@Self @Key String [Option String] [
     (| @Self.containsKey(@Key)
-      (False) [| Option/None |]
+      (False) ^Option/None
     |)
     Option/Some(@Self.get(@Key))
   ])
