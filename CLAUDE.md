@@ -1,7 +1,9 @@
 # aski
 
 The human-readable notation for sema. Six delimiters, no keywords,
-synth-driven grammar. Aski is how sema becomes visible.
+synth-driven grammar. Aski is the stepping stone — it makes sema
+visible so the system can be built. Sema is the core. The criome
+is the endgoal.
 
 ## What Aski Is
 
