@@ -109,9 +109,9 @@ $       dispatches to GenericParam.synth
 {}      loop                                  NEW
 {| |}   iteration                             NEW
 [| |]   early return                          EXISTING
-()      free (constructor via Expr)
-[]      free (inline eval via Expr)
-(| |)   free (match via Expr)
+()      constructor (via Expr → ExprAtom)
+[]      inline eval (via Expr → ExprAtom)
+(| |)   match (via Expr → ExprAtom)
 ```
 
 
