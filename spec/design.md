@@ -1,0 +1,249 @@
+# Aski Design — Established Constraints
+
+These are settled design decisions. They are not open for
+reconsideration. New syntax, new dialects, and new engine work
+must conform to all of them.
+
+
+## Everything Is a Type
+
+There are no variables in aski. What other languages call a
+"variable declaration" or "allocation" is a **type instance
+declaration**.
+
+`@Counter U32:new(0)` does not allocate a variable named
+`counter` of type `U32`. It declares a newtype `Counter`
+wrapping a `U32` instance. The `@` sigil means "this is a
+thing now" — it brings a type into existence and creates an
+instance of it.
+
+`@Counter` is PascalCase because it is a THING, not an action.
+PascalCase = types, domains, variants, modules, structs.
+camelCase = traits, methods, fields. There is no camelCase
+after `@`.
+
+
+## Names Are Meaningful
+
+There are no pointer names. No `T`, `X`, `A`, `B`. Every name
+describes what the thing IS.
+
+Type parameters use the `$` sigil. The name after `$` is the
+semantic identity of the parameter:
+
+- `$Value` — the broadest category of what something contains
+- `$Output` — what a computation produces
+- `$Failure` — what goes wrong
+- `$Clone&Debug` — the bounds ARE the name
+
+Two different things always have different names. `$LeftValue`
+and `$RightValue` are different even if they share qualities.
+
+
+## Delimiter-First
+
+Aski uses six delimiter pairs. The opening delimiter comes first,
+then position derives meaning. There are no keywords.
+
+Type application uses `[]`:
+
+```aski
+[Vec Element]               ;; not Vec<Element>
+[Option $Value]             ;; not Option<T>
+[Result $Output $Failure]   ;; not Result<T, E>
+```
+
+`<>` is NOT an aski delimiter. It appears only in synth files
+as dialect references (`<Type>`, `<Body>`), which are parser
+instructions, not source syntax.
+
+
+## Position Defines Meaning
+
+The same delimiter means different things in different contexts.
+Synth dialects define what each position means. There are no
+keywords or special tokens to disambiguate — the dialect's
+parse position is the sole authority.
+
+`()` at root level = domain definition or module declaration.
+`()` inside a struct = typed field.
+`()` inside a body = grouping or constructor.
+
+The parser always knows which dialect is active, so there is
+never ambiguity.
+
+
+## No Newline Significance
+
+Newlines are never significant in any aski-family language
+(aski, synth, nexus, and any future members). Whitespace
+(including newlines) is only a token separator. Parsing is
+purely token-based.
+
+
+## Synth Drives Parsing
+
+Every syntactic construct is defined by a synth dialect. If
+something is "handled by the engine" rather than by a synth
+rule, that is a design flaw to be fixed.
+
+The `read_type()` engine escape that parsed `Vec<Item>` as an
+opaque string was such a flaw. It was replaced by Type.synth,
+TypeApplication.synth, and GenericParam.synth — proper dialects
+producing structured nodes.
+
+
+## No Opaque Strings
+
+Every value in the data-tree is structured. If a name or type
+is stored as a flat string, that is a bug. Names are typed
+domain variants. Types are structured node trees.
+`"Vec<Item>"` as an interned string was exactly the problem
+the v0.16 → v0.17 rewrite fixed.
+
+In sema, string fields are transitional — every string is a
+placeholder for a domain composition not yet specified. As the
+ontology grows, strings collapse to domain variants.
+
+
+## Scopes Are a Tree
+
+Names live in a scope tree, not a flat global registry. Every
+syntactic nesting level (module, domain, struct, method, block,
+match arm, loop) creates a scope. The same name in different
+scopes = different things.
+
+Recursive nesting (`(| |)` for nested domains, `{| |}` for
+nested structs) creates arbitrarily deep scope chains. Name
+resolution walks up from the current scope toward root. First
+match wins (shadowing).
+
+
+## Enums Come From Data
+
+Writing an enum by hand in Rust instead of defining it in
+`.aski` is always wrong. The `.aski` definition IS the source
+of truth. The bootstrap compiler derives all enums from the
+data — they are never hand-maintained lists.
+
+DialectKind is derived from `.synth` filenames (28 PascalCase
+files = 28 variants). NodeKind variants map to synth rules.
+Name domains are defined in `core/name.aski`.
+
+
+## PascalCase and camelCase
+
+PascalCase = things. Types, domains, structs, modules,
+variants, type parameters, instances.
+
+camelCase = actions. Traits, methods, fields, bindings that
+DO things.
+
+This is not convention — it is syntax. The parser distinguishes
+PascalCase from camelCase tokens and dispatches differently.
+
+
+## Mutable Is Marked
+
+`~` marks mutability. `~@Counter` is a mutable instance.
+`~@Self` is a mutable borrow of self. Immutability is the
+default. Mutation is always visible at the declaration site.
+
+
+## We Compile to Rust
+
+Aski compiles to Rust via sema. Do not design constructs that
+Rust cannot express. No higher-kinded types. No dependent types
+(yet). The Rust bootstrap is temporary — once the engine
+compiles aski, all Rust gets rewritten in aski. But until then,
+Rust is the target and the constraint.
+
+
+## Instances Are Owned
+
+Once `@Name` declares a type instance, that name is owned in
+its scope and cannot be re-declared. If you need a new value,
+declare a new name. `@Name` is a one-shot commitment.
+
+This aligns with move-by-default semantics. An instance
+declaration is not an assignment — it is the creation of a
+thing. Things don't get replaced; new things are created.
+
+
+## Data-Tree IS the Parser State
+
+Synth files define patterns — what tokens to match. Nothing
+more. The data-tree built by askicc IS the parsing state
+machine. When the parser encounters ambiguity, the answer
+comes from the data-tree's context, not from grammar
+complexity.
+
+Putting intelligence in the grammar made v0.15 bugs
+untraceable. The data-tree has all the context — it makes
+all the decisions.
+
+
+## No Shortcuts in Compiler Work
+
+Never propose raw text passthrough, "skip for now" stubs,
+post-processing scripts, or partial grammars. Self-hosting
+requires the full grammar — the same grammar that parses also
+reconstructs (bidirectional). Shortcuts break round-tripping
+from sema.
+
+When hitting a language limitation, stop and discuss the
+language construct needed. Don't work around it — extend the
+language properly.
+
+
+## No Hand-Maintained Lists
+
+Every list of domain names, enum variants, or dispatch tables
+in source code is a bug. If a domain changes, hand lists
+silently break. Enums are derived from .aski data, never
+hand-written.
+
+
+## Pure Binary Means Pure Binary
+
+When the project says "binary," it means actual byte values.
+Not hex strings. Not JSON arrays of integers. Not text
+representations of any kind. The bytes ARE the protocol.
+
+
+## Module Names Drop the -aski Suffix
+
+Repo name minus `-aski` suffix = module name. `astro-aski` →
+module `astro`. The `-aski` suffix says what language the repo
+is written in, not what it's about. The module name is the
+domain identity.
+
+
+## Astrology, Not Astronomy
+
+The astrological domains (Sign, Planet, House, Dignity) come
+from astrological tradition — Hellenistic, Vedic, medieval.
+Never use "astronomical" to describe these. The traditions are
+Ptolemy, Valens, Brennan, Lilly — astrologers, not astronomers.
+
+
+## Validate Terms Against the Ontology
+
+Before introducing a new term or concept, check it against the
+current project ontology. Don't port old terminology without
+verifying it's still active. When in doubt, use "Criome" as
+the universal framing term, not "Sema" or "Sajban."
+
+
+## Sema Is the Artifact
+
+`.sema` binary is the primary compiler output, not Rust source.
+Codegen reads FROM `.sema` files. The pipeline is:
+
+```
+.aski → .sema → .rs
+```
+
+Sema is the intermediate artifact. Rust is a projection. Two
+files per module: `module.sema` (pure domain variants) and
+`module.aski-table.sema` (name tables for display).

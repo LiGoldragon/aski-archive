@@ -1,30 +1,42 @@
-;; Aski v0.16 — positional dialects
+;; Aski v0.17 — positional dialects
 ;;
-;; Position defines meaning. No / separator.
-;; Synth IS the grammar. Dialects define positions.
-;; Six delimiters, all used per context.
+;; Position defines meaning. Synth IS the grammar.
+;; Dialects define positions. Six delimiter pairs.
 ;;
-;; Sigils in source:
-;;   @ = allocate        : = type annotation / borrow
-;;   ~ = mutate          $ = generic type param
+;; There are no variables. @ declares a type instance.
+;; @Counter U32:new(0) declares newtype Counter wrapping U32.
+;; PascalCase after @ always — it is a THING, not an action.
+;;
+;; Sigils:
+;;   @ = instance        : = borrow
+;;   ~ = mutable         $ = type parameter
 ;;   # = iterate         ? = try-unwrap (postfix)
 ;;   & = trait combinator
 ;;
 ;; Delimiters at root:
-;;   ()    Module (first, required), Domain, TraitDecl
-;;   []    TraitImpl
-;;   {}    Struct
-;;   {||}  Const
-;;   (||)  FFI
-;;   [||]  Process
+;;   ()      Module (first, required), Domain, TraitDecl
+;;   []      TraitImpl
+;;   {}      Struct
+;;   {| |}   Const
+;;   (| |)   FFI
+;;   [| |]   Process
 ;;
 ;; Delimiters in body:
-;;   ()    Group, Constructor
-;;   []    Block, InlineEval
-;;   {}    StructConstruct
-;;   {||}  Loop
-;;   (||)  Match
-;;   [||]  Early return
+;;   ()      Group, Constructor
+;;   []      Block, InlineEval, TypeApplication
+;;   {}      StructConstruct
+;;   {| |}   Loop
+;;   (| |)   Match
+;;   [| |]   Early return
+;;
+;; Delimiters in definitions (recursive nesting):
+;;   (| |)   Nested domain inside domain/struct
+;;   {| |}   Nested struct inside domain/struct
+;;   ()      Typed field inside struct
+;;   []      Type application (everywhere)
+;;
+;; PascalCase = things (types, domains, variants, modules)
+;; camelCase  = actions (traits, methods, fields)
 
 
 ;; =============================================================
@@ -43,28 +55,55 @@
 (Quality Passionate Grounded Intellectual Intuitive)
 
 ;; data-carrying variants
-(Shape (Circle F64) {Rectangle Width: F64 Height: F64} (Triangle F64))
-(Option (Some Element) None)
-(Result (Ok Element) (Err String))
+(Shape (Circle F64) {Rectangle (Width F64) (Height F64)} (Triangle F64))
+(Option (Some $Value) None)
+(Result (Ok $Output) (Err $Failure))
+
+;; nested domain inside domain
+(Token
+  (Ident String)
+  (Number I64)
+  (| Delimiter LParen RParen LBracket RBracket LBrace RBrace |)
+  Newline)
+
+;; type application in variant payload
+(ParseResult
+  (Success [Vec Node])
+  (Failure String))
 
 
 ;; =============================================================
 ;; STRUCTS
 ;; =============================================================
 
-{Point Horizontal: F64 Vertical: F64}
-{Addition Left: U32 Right: U32}
-{Radius Value: F64}
-{Item Name: String}
-{Items List: Vec<Item>}
+{Point (Horizontal F64) (Vertical F64)}
+{Addition (Left U32) (Right U32)}
+{Radius (Value F64)}
+
+;; self-typed fields (name IS the type)
+{Item Name}
+
+;; type application in struct field
+{Items (List [Vec Item])}
+
+;; nested struct inside struct
+{Drawing
+  (Shapes [Vec Shape])
+  Name
+  {| Config (Timeout U32) (Retries U32) |}}
+
+;; nested domain inside struct
+{Engine
+  (| State Ready Active Done |)
+  (Current State)}
 
 
 ;; =============================================================
 ;; CONSTANTS
 ;; =============================================================
 
-{|MaxSigns U32 12|}
-{|Pi F64 3.14159265358979|}
+{| MaxSigns U32 12 |}
+{| Pi F64 3.14159265358979 |}
 
 
 ;; =============================================================
@@ -90,7 +129,7 @@
   |))
 ]]
 
-;; block body with tail return (no ^ needed)
+;; block body with tail return
 [compute Addition [
   (add :@Self U32 [
     @Self.Left + @Self.Right
@@ -112,11 +151,11 @@
   |))
 ]]
 
-;; data destructuring with @binding
+;; data destructuring
 [classify Token [
   (classify :@Self Category (|
-    (Ident @name) Name
-    (Number @n) Literal
+    (Ident @Name) Name
+    (Number @N) Literal
     (Newline) Whitespace
   |))
 ]]
@@ -124,29 +163,29 @@
 ;; string patterns in match
 [dispatch Node [
   (lower :@Self (|
-    ("(") @self.lowerParen
-    ("[") @self.lowerBracket
-    ("{") @self.lowerBrace
+    ("(") @Self.lowerParen
+    ("[") @Self.lowerBracket
+    ("{") @Self.lowerBrace
   |))
 ]]
 
 
 ;; =============================================================
-;; BLOCK BODIES — tail return, allocations, mutation
+;; BLOCK BODIES — type instances, mutation
 ;; =============================================================
 
 [bindings Radius [
   (demo :@Self [
-    @r Radius:new(5.0)
-    ~@counter U32:new(0)
-    ~@counter.set [@counter + 1]
-    @counter
+    @R Radius:new(5.0)
+    ~@Counter U32:new(0)
+    ~@Counter.set [@Counter + 1]
+    @Counter
   ])
 ]]
 
 
 ;; =============================================================
-;; LOOPS — {|condition body|}
+;; LOOPS — {| condition body |}
 ;; =============================================================
 
 [parser TokenReader [
@@ -162,15 +201,15 @@
 
 
 ;; =============================================================
-;; EARLY RETURN — [|expr|]
+;; EARLY RETURN — [| expr |]
 ;; =============================================================
 
 [lookup Table [
-  (find :@Self @key String Option<String> [
-    (| @self.containsKey(@key)
+  (find :@Self @Key String [Option String] [
+    (| @Self.containsKey(@Key)
       (False) [| Option:None |]
     |)
-    Option:Some(@self.get(@key))
+    Option:Some(@Self.get(@Key))
   ])
 ]]
 
@@ -181,7 +220,7 @@
 
 [iterate Items [
   (printAll :@Self [
-    #@Self.List.item [StdOut @item.Name]
+    #@Self.List.Item [StdOut @Item.Name]
   ])
 ]]
 
@@ -190,13 +229,13 @@
 ;; FFI
 ;; =============================================================
 
-(|Lexer
-  (lex @source String Vec<Token>)
+(| Lexer
+  (lex @Source String [Vec Token])
 |)
 
-(|FileSystem
-  (readToString @path String String)
-  (writeString @path String @content String)
+(| FileSystem
+  (readToString @Path String String)
+  (writeString @Path String @Content String)
 |)
 
 
@@ -204,12 +243,18 @@
 ;; GENERICS
 ;; =============================================================
 
-{Container Items: Vec<Item> Count: U32}
+;; parameterized domain
+(Option (Some $Value) None)
+(Result (Ok $Output) (Err $Failure))
 
-(process [(transform :@Self @items Vec<Item> Vec<Item>)])
+;; struct with applied type
+{Container (Items [Vec Item]) (Count U32)}
 
-;; generic type params with trait bounds
-(serialize [(toBytes :@Self $Clone&Debug Vec<U8>)])
+;; type application in signature
+(process [(transform :@Self @Items @[Vec $Value] @[Vec $Value])])
+
+;; bounded type params
+(serialize [(toBytes :@Self @Data $Clone&Debug [Vec U8])])
 
 
 ;; =============================================================
@@ -217,21 +262,21 @@
 ;; =============================================================
 
 [compiler Compiler [
-  (compileRust ~@Self @files Vec<String> String [
-    @result @Self.compileFiles(@files)?
-    @ctx CodegenContext:new(@result.Sema @result.Names)
-    @ctx.codegen
+  (compileRust ~@Self @Files [Vec String] String [
+    @Result @Self.compileFiles(@Files)?
+    @Ctx CodegenContext:new(@Result.Sema @Result.Names)
+    @Ctx.codegen
   ])
 ]]
 
 
 ;; =============================================================
-;; PROCESS — [|...|] inline executable
+;; PROCESS — [| ... |] inline executable
 ;; =============================================================
 
 [|
-  @element Element:Fire
-  StdOut @element.describe
+  @MyElement Element:Fire
+  StdOut @MyElement.describe
 |]
 
 
@@ -242,7 +287,7 @@
 ;; hello.main:
 ;;   [Elements Element Quality describe]
 ;;   [Math Addition compute]
-;;   @myElement Element:Fire
-;;   @sum Addition:new(3 7)
-;;   StdOut @myElement.describe
-;;   StdOut @sum.add
+;;   @MyElement Element:Fire
+;;   @Sum Addition:new(3 7)
+;;   StdOut @MyElement.describe
+;;   StdOut @Sum.add
