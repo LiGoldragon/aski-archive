@@ -17,8 +17,9 @@ multimedia compositions.
 
 - Grammar rules ARE the compiler — they define how aski reads itself
 - No keywords — every symbol carries meaning
-- Six delimiters: () Sol/identity, [] Luna/reflection, {} Saturn/structure,
-  (||) Match/dispatch, [||] Iteration/tail-call, {||} Bound/constraint
+- Six delimiters, context-dependent per dialect:
+  Root: () Domain/Trait [] TraitImpl {} Module/Struct {||} Const (||) FFI [||] Process
+  Body: () Group/Constructor [] Block {} StructConstruct {||} Loop (||) Match [||] EarlyReturn
 - PascalCase = nouns (domains, types), camelCase = verbs (traits, methods)
 - Move by default, borrow is the exception
 - Everything is a domain. World is the top-level Domain
@@ -33,8 +34,9 @@ nexus is an aski dialect — same six delimiters, different roles
 
 ## Key Files
 
-- `encoder/design/v0.12/syntax.aski` — complete v0.12 spec
-- `bootstrap/` — parser, tokens, AST, core, main (in aski)
+- `encoder/design/v0.16/syntax.aski` — current v0.16 spec (positional dialects, no /)
+- `encoder/design/v0.16/dialect-tree.md` — complete dialect tree (28 synth files)
+- `encoder/design/v0.15/` — historical (v0.15 design research)
 
 ## VCS
 

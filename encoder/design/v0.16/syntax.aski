@@ -1,0 +1,248 @@
+;; Aski v0.16 — positional dialects
+;;
+;; Position defines meaning. No / separator.
+;; Synth IS the grammar. Dialects define positions.
+;; Six delimiters, all used per context.
+;;
+;; Sigils in source:
+;;   @ = allocate        : = type annotation / borrow
+;;   ~ = mutate          $ = generic type param
+;;   # = iterate         ? = try-unwrap (postfix)
+;;   & = trait combinator
+;;
+;; Delimiters at root:
+;;   ()    Domain, TraitDecl
+;;   []    TraitImpl
+;;   {}    Module (camelCase), Struct (PascalCase)
+;;   {||}  Const
+;;   (||)  FFI
+;;   [||]  Process
+;;
+;; Delimiters in body:
+;;   ()    Group, Constructor
+;;   []    Block, InlineEval
+;;   {}    StructConstruct
+;;   {||}  Loop
+;;   (||)  Match
+;;   [||]  Early return
+
+
+;; =============================================================
+;; MODULE
+;; =============================================================
+
+{elements Element Quality describe [Core ParseState Token]}
+
+
+;; =============================================================
+;; DOMAINS
+;; =============================================================
+
+(Element Fire Earth Air Water)
+(Modality Cardinal Fixed Mutable)
+(Quality Passionate Grounded Intellectual Intuitive)
+
+;; data-carrying variants
+(Shape (Circle F64) {Rectangle Width: F64 Height: F64} (Triangle F64))
+(Option (Some Element) None)
+(Result (Ok Element) (Err String))
+
+
+;; =============================================================
+;; STRUCTS
+;; =============================================================
+
+{Point Horizontal: F64 Vertical: F64}
+{Addition Left: U32 Right: U32}
+{Radius Value: F64}
+{Item Name: String}
+{Items List: Vec<Item>}
+
+
+;; =============================================================
+;; CONSTANTS
+;; =============================================================
+
+{|MaxSigns U32 12|}
+{|Pi F64 3.14159265358979|}
+
+
+;; =============================================================
+;; TRAIT DECLARATIONS
+;; =============================================================
+
+(describe [(describe :@Self Quality)])
+
+(compute [(add :@Self U32) (multiply :@Self @Factor U32 U32)])
+
+
+;; =============================================================
+;; TRAIT IMPLEMENTATIONS
+;; =============================================================
+
+;; match body
+[describe Element [
+  (describe :@Self Quality (|
+    (Fire) Passionate
+    (Earth) Grounded
+    (Air) Intellectual
+    (Water) Intuitive
+  |))
+]]
+
+;; block body with tail return (no ^ needed)
+[compute Addition [
+  (add :@Self U32 [
+    @Self.Left + @Self.Right
+  ])
+]]
+
+;; multi-param
+[compute Addition [
+  (multiply :@Self @Factor U32 U32 [
+    @Self.Left * @Factor + @Self.Right * @Factor
+  ])
+]]
+
+;; or-patterns
+[categorize Element [
+  (polarity :@Self Polarity (|
+    (Fire | Air) Active
+    (Earth | Water) Receptive
+  |))
+]]
+
+;; data destructuring with @binding
+[classify Token [
+  (classify :@Self Category (|
+    (Ident @name) Name
+    (Number @n) Literal
+    (Newline) Whitespace
+  |))
+]]
+
+;; string patterns in match
+[dispatch Node [
+  (lower :@Self (|
+    ("(") @self.lowerParen
+    ("[") @self.lowerBracket
+    ("{") @self.lowerBrace
+  |))
+]]
+
+
+;; =============================================================
+;; BLOCK BODIES — tail return, allocations, mutation
+;; =============================================================
+
+[bindings Radius [
+  (demo :@Self [
+    @r Radius:new(5.0)
+    ~@counter U32:new(0)
+    ~@counter.set [@counter + 1]
+    @counter
+  ])
+]]
+
+
+;; =============================================================
+;; LOOPS — {|condition body|}
+;; =============================================================
+
+[parser TokenReader [
+  (skipWhitespace ~@Self [
+    {| @Self.atEnd == False
+      (| @Self.peek
+        (Newline) @Self.advance
+        (Space) @Self.advance
+      |)
+    |}
+  ])
+]]
+
+
+;; =============================================================
+;; EARLY RETURN — [|expr|]
+;; =============================================================
+
+[lookup Table [
+  (find :@Self @key String Option<String> [
+    (| @self.containsKey(@key)
+      (False) [| Option:None |]
+    |)
+    Option:Some(@self.get(@key))
+  ])
+]]
+
+
+;; =============================================================
+;; ITERATION — #source [body]
+;; =============================================================
+
+[iterate Items [
+  (printAll :@Self [
+    #@Self.List.item [StdOut @item.Name]
+  ])
+]]
+
+
+;; =============================================================
+;; FFI
+;; =============================================================
+
+(|Lexer
+  (lex @source String Vec<Token>)
+|)
+
+(|FileSystem
+  (readToString @path String String)
+  (writeString @path String @content String)
+|)
+
+
+;; =============================================================
+;; GENERICS
+;; =============================================================
+
+{Container Items: Vec<Item> Count: U32}
+
+(process [(transform :@Self @items Vec<Item> Vec<Item>)])
+
+;; generic type params with trait bounds
+(serialize [(toBytes :@Self $Clone&Debug Vec<U8>)])
+
+
+;; =============================================================
+;; ERROR PROPAGATION — ? postfix
+;; =============================================================
+
+[compiler Compiler [
+  (compileRust ~@Self @files Vec<String> String [
+    @result @Self.compileFiles(@files)?
+    @ctx CodegenContext:new(@result.Sema @result.Names)
+    @ctx.codegen
+  ])
+]]
+
+
+;; =============================================================
+;; PROCESS — [|...|] inline executable
+;; =============================================================
+
+[|
+  @element Element:Fire
+  StdOut @element.describe
+|]
+
+
+;; =============================================================
+;; .main FILES
+;; =============================================================
+;;
+;; hello.main:
+;;   [Elements Element Quality describe]
+;;   [Math Addition compute]
+;;   @myElement Element:Fire
+;;   @sum Addition:new(3 7)
+;;   StdOut @myElement.describe
+;;   StdOut @sum.add

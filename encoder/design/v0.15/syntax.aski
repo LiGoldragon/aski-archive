@@ -1,3 +1,4 @@
+;; HISTORICAL — v0.15 design. See v0.16 for current spec.
 ;; Aski v0.15 — delimited-first syntax
 ;;
 ;; Every construct starts with a delimiter.
@@ -50,7 +51,7 @@
 {Radius/ Value F64}
 {BindingEntry/ Name String Val String}
 {Item/ Name String}
-{Items/ List Vec{Item}}
+{Items/ List Vec<Item>}
 
 
 ;; =============================================================
@@ -123,12 +124,35 @@
 ;; MATCH BODIES — (| |)
 ;; =============================================================
 
+;; or-patterns
 [categorize/ Element [
   (polarity/ :@Self Polarity (|
     ((Fire | Air)) Active
     ((Earth | Water)) Receptive
   |))
 ]]
+
+;; string patterns
+(| @node.constructor/
+  ("(") @self.lowerParen(...)
+  ("[") @self.lowerBracket(...)
+  ("{") @self.lowerBrace(...)
+|)
+
+;; data destructuring with @binding
+(| @token/
+  (Ident @name) @name
+  (Number @n) @n.toString
+  (Newline) "newline"
+|)
+
+;; ── LOOPS — #[body] ──
+;; bare # without source = loop forever. ^ breaks.
+# [
+  (| @reader.atEnd/ (True) ^ (False) [
+    ;; work
+  ] |)
+]
 
 
 ;; =============================================================
@@ -274,5 +298,7 @@
 ;;
 ;; 6. SIGIL CONSISTENCY:
 ;;      @ = declare/allocate    : = reference/borrow + qualified path
-;;      ~ = mutable             ^ = return
-;;      # = iteration           / = key separator (inside delimiters only)
+;;      ~ = mutable             ^ = return (function) / break (loop)
+;;      # = iteration / loop    / = key separator (inside delimiters only)
+;;      $ = generic type param  & = trait combinator
+;;      ? = error propagation   < > = generic type args
