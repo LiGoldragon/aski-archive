@@ -9,23 +9,23 @@ The cc binary exists only in the bootstrap.
 
 ```
 aski-core/cc    → Rust types (language anatomy)
+                     ↓ used by both askicc and askic
+askicc          → Rust types (askic's declarations)
                      ↓
-askicc          → Rust types (scoped declarations) 
-                     ↓
-askic           → data-tree (populated node tree) + Rust types (user program)
+askic           → Rust types (user declarations) + data-tree (user program)
                      ↓
 semac           → .sema binary + .aski-table.sema + Rust codegen
 ```
-
-Each stage produces Rust types at increasing complexity.
-askic also produces a data-tree — the actual populated
-program representation that semac serializes.
 
 Two kinds of output:
 - **Types** (schema) — what CAN exist. Compile-time.
   Generated Rust enum/struct definitions.
 - **Data-tree** (content) — what DOES exist in this
   specific program. Runtime. Populated node tree.
+
+cc and askicc produce only types. askic produces types AND
+a data-tree. semac consumes the data-tree and produces
+binary.
 
 
 ## cc — Core Compiler (lives in aski-core)
@@ -65,6 +65,8 @@ struct Scope { ... }
 These are FIXED language types — they describe what aski IS.
 They change only when the language specification changes.
 
+cc's output is used by BOTH askicc and askic.
+
 ### Why cc is bootstrap-only
 
 Once the self-hosted engine exists, aski-core's .aski files
@@ -73,18 +75,20 @@ are compiled by the engine itself. cc is no longer needed.
 
 ## askicc — Bootstrap Compiler
 
+Does the same job as cc, but at the next level. cc turns
+aski-core into Rust types. askicc turns askic's source into
+Rust types. Same kind of output — just enum/struct
+definitions. No data-tree, no grammar processing.
+
 ### Built from
 
 - cc's generated Rust (the base language types)
-- Hand-written Rust in askicc repo (synth parser, dialect
-  engine, scope tree builder)
+- Hand-written Rust in askicc repo
 
 ### Reads
 
-1. The .synth dialect files in askicc/source/ — the grammar
-2. The .aski source files that ARE askic's source code
-
-askicc specifically processes askic's own .aski source.
+askic's .aski source files — the declarations that define
+askic's own types. Not arbitrary user programs.
 
 ### Produces
 
@@ -183,18 +187,20 @@ enum Shape {
 struct Rectangle { Width: F64, Height: F64 }
 ```
 
-askicc also produces the parsed dialect rules (the synth
-grammar) for askic to use when parsing bodies.
-
 
 ## askic — Compiler
+
+The real compiler. cc and askicc prepare its type system.
+askic does the parsing, scope building, and data-tree
+construction.
 
 ### Built from
 
 - cc's generated Rust (base language types)
 - askicc's generated Rust (scoped types for askic's own
   source — the schema)
-- Hand-written Rust in askic repo (data-tree builder, codegen)
+- Hand-written Rust in askic repo (synth engine, expression
+  parser, scope builder, data-tree constructor, codegen)
 
 ### Key property
 
@@ -211,49 +217,29 @@ askic has TWO kinds of knowledge:
 
 ### Reads
 
-User .aski source files.
+1. The .synth dialect files — the grammar
+2. User .aski source files — the program to compile
 
 ### Produces
 
 1. **Rust types** — scoped enum/struct declarations for the
    user's program, same structure as askicc's output but
-   generated from the user's source. This is the schema for
-   the user's types.
+   generated from the user's source.
 
 2. **Data-tree** — a populated Node tree representing the
    user's actual program. Each node has a Kind (from cc's
    NodeKind), a name (a variant from the scoped enums), and
-   children (more nodes). This is the content.
-
-The data-tree uses the generated types as its vocabulary.
-When askic encounters `(Element Fire Earth Air Water)` in
-user source, it builds:
-
-```rust
-Node {
-    kind: NodeKind::Domain,
-    name: /* Element, from generated enum */,
-    children: vec![
-        Node { kind: NodeKind::Variant, name: /* Fire */, .. },
-        Node { kind: NodeKind::Variant, name: /* Earth */, .. },
-        Node { kind: NodeKind::Variant, name: /* Air */, .. },
-        Node { kind: NodeKind::Variant, name: /* Water */, .. },
-    ],
-    ..
-}
-```
+   children (more nodes).
 
 The types are the schema. The data-tree is the content.
-semac needs BOTH — the types to know the shape, the
-data-tree to know the program.
+semac needs BOTH.
 
 ### Strings inside askic
 
 When parsing USER source: strings exist (reading tokens from
 text). askic's OWN types: zero strings (compiled enum
-variants from askicc). Output: Rust source text (strings as
-generated code) + data-tree (populated with enum variants,
-not strings).
+variants from askicc). Output: Rust source text (generated
+code) + data-tree (populated with enum variants).
 
 
 ## semac — Sema Generator
@@ -267,9 +253,8 @@ not strings).
 
 ### Reads
 
-The data-tree from askic — the populated Node tree
-representing the user's program. Plus the generated types
-for the user's declarations.
+The data-tree from askic — the populated Node tree. Plus
+the generated types for the user's declarations.
 
 ### Produces
 
@@ -289,8 +274,7 @@ for the user's declarations.
 
 **Zero-cost lookup.** Pattern matching on an enum is a jump
 table. O(1), no hashing, no string comparison, no runtime
-allocation. `match module.Domains { Element(e) => e }` is
-a single branch.
+allocation.
 
 **Exhaustive by construction.** Add a variant to a domain,
 the enum changes, every match that doesn't handle it fails
@@ -301,14 +285,11 @@ all-of (struct/module). The generated Rust isn't a
 representation of aski — it IS aski in Rust syntax.
 
 **Scope IS the type hierarchy.** No separate scope tree data
-structure at runtime. The nesting of types IS the scoping.
-`Engine::Domains::State::Active` — the path through types
-IS the scope path.
+structure. The nesting of types IS the scoping.
 
 **Strings eliminated at compilation.** Each stage reads
 source text (strings) and produces types (enums). Once
-compiled, the enum variants are machine discriminants. The
-only surviving strings are in .aski-table.sema for display.
+compiled, the enum variants are machine discriminants.
 
 
 ## Self-Hosted Engine
