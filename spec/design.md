@@ -5,6 +5,26 @@ reconsideration. New syntax, new dialects, and new engine work
 must conform to all of them.
 
 
+## Sema Is the Thing
+
+Sema is a universal typed binary format. It IS the thing.
+Everything else exists to serve sema.
+
+Aski is one notation for specifying sema — a text-based,
+human-readable stepping stone. Aski will eventually be replaced
+by better ways to represent sema for human consumption. askic
+(the aski compiler) is a frontend that produces .sema binary.
+
+semac (the sema compiler) is the permanent backend. It reads
+.sema binary and compiles it. Any tool that produces valid
+.sema can feed semac.
+
+The criome is the endgoal — the runtime that hosts sema worlds.
+
+Do not treat aski as the center of the system. Sema is the
+center. Aski is one path to it.
+
+
 ## Domain = Any Data Definition
 
 A **domain** is the overarching concept for any data definition.
@@ -16,10 +36,9 @@ Enum, struct, and newtype are three forms of domain:
 
 The delimiter determines the form. All three are domains.
 Enums and structs are two sides of the same thing — the two
-shapes that composed data takes. A domain IS data structure.
+shapes that composed data takes.
 
-"Domain" never means just "enum." If you mean the enum form
-specifically, say "enum."
+The enum form specifically is called "enum."
 
 
 ## Everything Is a Type
@@ -101,19 +120,12 @@ Every syntactic construct is defined by a synth dialect. If
 something is "handled by the engine" rather than by a synth
 rule, that is a design flaw to be fixed.
 
-The `read_type()` engine escape that parsed `Vec<Item>` as an
-opaque string was such a flaw. It was replaced by Type.synth,
-TypeApplication.synth, and GenericParam.synth — proper dialects
-producing structured nodes.
-
 
 ## No Opaque Strings
 
 Every value in the data-tree is structured. If a name or type
 is stored as a flat string, that is a bug. Names are typed
 domain variants. Types are structured node trees.
-`"Vec<Item>"` as an interned string was exactly the problem
-the v0.16 → v0.17 rewrite fixed.
 
 In sema, string fields are transitional — every string is a
 placeholder for a domain composition not yet specified. As the
@@ -182,9 +194,9 @@ default. Mutation is always visible at the declaration site.
 
 Aski compiles to Rust via sema. Do not design constructs that
 Rust cannot express. No higher-kinded types. No dependent types
-(yet). The Rust bootstrap is temporary — once the engine
-compiles aski, the engine itself will be written in aski.
-Rust remains the compilation target.
+(yet). The bootstrap engine is Rust. The self-hosted engine
+will be written in aski but still compiles to Rust — Rust is
+the compilation target, not the implementation language.
 
 
 ## Instances Are Owned
@@ -205,10 +217,6 @@ more. The data-tree built by askicc IS the parsing state
 machine. When the parser encounters ambiguity, the answer
 comes from the data-tree's context, not from grammar
 complexity.
-
-Putting intelligence in the grammar made v0.15 bugs
-untraceable. The data-tree has all the context — it makes
-all the decisions.
 
 
 ## No Shortcuts in Compiler Work
@@ -261,15 +269,17 @@ verifying it's still active. When in doubt, use "Criome" as
 the universal framing term, not "Sema" or "Sajban."
 
 
-## Sema Is the Artifact
+## .sema Is the Canonical Format
 
-`.sema` binary is the primary compiler output, not Rust source.
-Codegen reads FROM `.sema` files. The pipeline is:
+`.sema` binary is the canonical representation. Everything else
+is a projection. .aski is a text projection. .rs is a code
+projection. .aski-table.sema is a name projection.
 
+The pipeline:
 ```
-.aski → .sema → .rs
+.aski → askic → .sema → semac → .rs
 ```
 
-Sema is the intermediate artifact. Rust is a projection. Two
-files per module: `module.sema` (pure domain variants) and
-`module.aski-table.sema` (name tables for display).
+askic is a frontend (aski → sema). semac is the backend
+(sema → Rust). They are independent. Multiple frontends
+can produce .sema.

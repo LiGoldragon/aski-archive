@@ -1,66 +1,77 @@
-;; The Sema Engine
-;;
-;; This document describes the intent behind the sema engine —
-;; the compiler pipeline that turns .aski source into .sema binary.
-;; It is not a specification of code. The code will be derived
-;; from the data, not from this document.
+# The Sema Engine
+
+Sema is a universal typed binary format. It is the thing.
+Everything else exists to serve sema.
+
+Aski is one text notation for specifying sema — a stepping
+stone that leverages existing text-based infrastructure.
+askic is the aski frontend. semac is the sema backend. They
+are independent.
+
+This document describes the aski frontend — the compiler
+pipeline that turns .aski source into .sema binary.
 
 
-## What the Sema Engine Is
-
-The sema engine compiles aski source into sema binary. It is built
-in three stages, each its own repo and crate. We are writing the
-bootstrap engine in Rust. When the engine can compile aski, all
-the engine itself will be written in aski — but still
-compiling to Rust.
-
-
-## The Stages
+## The Stack
 
 ```
-aski-core  →  askicc  →  askic  →  semac
-(anatomy)    (bootstrap)  (compiler)  (sema gen)
+sema       — the universal typed binary format (the thing)
+aski       — one text notation for specifying sema (a frontend)
+criome     — the runtime that hosts sema worlds (the endgoal)
 ```
 
-**aski-core** defines the anatomy of aski — the .aski files that
-name every kind of construct in the language. Domains, structs,
-traits. Pure data, no logic.
-
-**askicc** is the bootstrap compiler. It reads the .synth grammar
-(PascalCase dialect files whose filenames ARE the DialectKind
-variants) and the aski-core definitions. It produces a data-tree:
-a fully-explicit representation of every construct, name, and
-relationship. Built once — its output is baked into askic.
-
-**askic** is the compiler. It takes askicc's binary output (the
-data-tree) and parses any .aski program — expressions, statements,
-match arms, scope enforcement. It produces a fully-typed parse tree.
-
-**semac** is the sema generator. It walks askic's typed parse tree
-and produces .sema binary (pure domain variants, no strings), a name
-table (.aski-table.sema), and Rust codegen. It trusts askic —
-no re-validation.
+Sema is the center. Multiple frontends can produce .sema.
+Aski is the first frontend. The criome consumes .sema at
+runtime. semac compiles .sema to executable form.
 
 
-## What Flows Between Stages
+## askic — The Aski Frontend
 
-**aski-core → askicc:**
-The .aski anatomy files. askicc reads these to discover all the
-types, domains, structs, and traits that make up the language.
+askic is a single self-contained binary. You give it .aski
+source files. It produces .sema binary.
 
-**askicc → askic:**
-The data-tree. Every name scoped in a recursive scope tree. Every
-construct explicitly represented. The dialect table indexed by
-kind.
+Internally, three layers — each a Rust crate, each built from
+the previous:
 
-**askic → semac:**
-The typed parse tree. Every node has a derived kind and a resolved
-name reference. Every expression, statement, and match arm typed.
+```
+cc      (aski-core crate)  — .aski → Rust types (language anatomy)
+askicc  (askicc crate)     — uses cc + .synth → scoped types + dialect structures
+askic   (askic crate)      — uses askicc → parser, data-tree builder, .sema output
+```
 
-**semac → output:**
-.sema binary (the artifact — pure domain variants, no strings),
-.aski-table.sema (name projection for tooling), and Rust source
-(codegen — until semac has its own assembler).
+askic depends on askicc depends on cc. One binary contains
+all three.
+
+
+## semac — The Sema Backend
+
+semac reads .sema binary and compiles it. Any tool that
+produces valid .sema can feed semac.
+
+semac produces:
+- Rust source (the current compilation target)
+- Name tables (.aski-table.sema — for tooling and display)
+- Future: criome runtime artifacts, other targets
+
+
+## cc — Core Compiler (aski-core crate)
+
+Reads aski-core's .aski anatomy files, emits Rust types.
+The minimal bootstrap: turns .aski into compilable Rust.
+
+Hardcoded Rust parser. Replaced by the engine's own parser
+when self-hosted.
+
+
+## askicc — Bootstrap Compiler (askicc crate)
+
+Uses cc's types. Reads .synth dialect files → structured
+grammar data. Reads askic's .aski source → scoped Rust types
+(enum-as-index architecture). Both are build-time inputs
+compiled into the askic binary.
+
+Makes askic elegant by front-loading type generation and
+grammar processing into generated code.
 
 
 ## The Dialect Tree
@@ -97,13 +108,13 @@ Root
 
 ## Synth IS the Grammar
 
-PascalCase .synth dialect files define the entire aski language.
+PascalCase .synth dialect files define aski's entire syntax.
 Each file's name is its DialectKind variant. The root dialect
 (Root.synth) is order-derived: the first () is always the module.
 
 Synth is part of the aski language family. No newline significance.
 Whitespace is only a token separator. `//` is the "or" operator
-within synth.
+within synth. Space in synth rules is significant — see synth.md.
 
 
 ## Delimiters Are Context-Dependent
@@ -117,12 +128,10 @@ At root level:
 - `[| |]`  — Process
 
 In body context:
-- `()`     — Group, Constructor
 - `[]`     — Block, InlineEval
-- `{}`     — StructConstruct
-- `{| |}`  — Loop
+- `{}`     — Loop, StructConstruct
+- `{| |}`  — Iteration
 - `(| |)`  — Match
-- `[| |]`  — Early return
 
 In definitions (recursive nesting):
 - `()`     — Typed field (inside struct)
@@ -135,76 +144,50 @@ See delimiter-budget.md for the complete per-dialect allocation.
 
 ## Node Architecture
 
-The data-tree uses typed green nodes. Each synth rule that
-produces a parse node corresponds to one NodeKind variant.
-The variant IS the identity — not a string.
+The data-tree uses typed nodes. Each synth rule that produces
+a parse node corresponds to one NodeKind variant. The variant
+IS the identity — not a string.
 
-Every syntactic nesting level creates a scope in the scope
-tree. Name resolution walks up from the current scope through
-ancestors. First match wins (shadowing). Recursive nesting
-via (| |) and {| |} creates arbitrarily deep scope chains.
+Every syntactic nesting level creates a scope. Name resolution
+walks up from the current scope through ancestors. Recursive
+nesting via (| |) and {| |} creates arbitrarily deep scope
+chains.
 
 Nodes hold:
-- `Kind` — NodeKind enum (derived from synth)
-- `Name` — NameRef (which name domain + resolved scope position)
-- `Children` — recursive node tree (not flat vec + id refs)
-- `Span` — source position (start, end)
-- `Value` — optional literal value
+- Kind — NodeKind enum (derived from synth)
+- Name — NameRef (which name classification + resolved scope)
+- Children — recursive node tree
+- Span — source position (start, end)
+- Value — optional literal value
 
 No strings. No i64 IDs. No parent pointers. No global counters.
-No `find_node()`. No `children_of()`. Direct tree structure.
-
-
-## Why This Architecture (v0.15 Problems)
-
-v0.15 used `ParseNode { constructor: String, key: String,
-dialect: String, parent_id: i64 }`. Every field was untyped:
-
-- `constructor` was a string — no exhaustive matching
-- `key` was a string — name IS value, no type safety
-- `parent_id` was a global i64 counter — not addressable
-- Children lived in a separate `Vec<ParseChild>` — O(n) lookups
-- Lowering did `match constructor.as_str()` — fragile
-- Name registries were `Vec<String>` — flat, unscopable
-
-The v0.16+ rewrite eliminates ~20 string fields across 6 structs,
-replaces i64 IDs with tree ownership, replaces string matching
-with exhaustive enum patterns, and replaces flat name registries
-with a recursive scope tree.
+Direct tree structure.
 
 
 ## Research Foundations
 
-The architecture draws from proven approaches:
-
 **Green/red trees (Roslyn):** Immutable green nodes, bottom-up,
-no parent pointers, content-addressable. On-demand red facades
-for traversal with parents + positions. Aski uses green nodes
-for the data-tree; red facades are transient during parsing.
+content-addressable. On-demand red facades for traversal.
 
-**Tree-sitter:** Grammar defines node types with named fields.
-Auto-generates schemas. This is what synth does — the dialect
-files ARE the type definitions.
+**Tree-sitter:** Grammar defines node types. Auto-generates
+schemas. This is what synth does.
 
-**Nanopass:** Each compiler stage is a formally specified language.
-Each synth dialect IS a language. The dialect tree IS nanopass.
+**Nanopass:** Each compiler stage is a formally specified
+language. Each synth dialect IS a language.
 
-**Content-addressed trees (Unison):** Node identity is hash of
-kind + children. Structural sharing, O(delta) diffing. Connects
-to arbor (sema's versioning system).
+**Content-addressed trees (Unison):** Node identity from
+hash of kind + children. Connects to arbor.
 
-**Datalog (CodeQL):** AST as relations. One table per node kind.
-This is what sema does — flat vectors indexed by variant.
+**Datalog (CodeQL):** AST as relations. Flat vectors indexed
+by variants. This is what sema does.
 
 
 ## Principles
 
-- Sema is the core. Aski is the stepping stone. The criome is
-  the endgoal.
-- Enums are defined in .aski data. Rust types are derived, not
-  hand-written.
-- DialectKind comes from .synth filenames. NodeKind comes from
-  aski-core.
+- Sema is the thing. Aski is one way to specify it.
+- askic is a frontend. semac is the backend. They are independent.
+- Domains come from .aski data. Rust types are derived.
+- DialectKind comes from .synth filenames.
 - No strings in sema. Domain variants ARE the bytes.
 - No newline significance in any aski-family language.
 - .aski defines data, Rust implements behavior in the bootstrap.

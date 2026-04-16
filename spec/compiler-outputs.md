@@ -1,101 +1,82 @@
-# Bootstrap Sema Engine — Architecture
+# Sema Engine — Architecture
 
-The bootstrap engine is written in Rust. The self-hosted
-engine will be written in aski but still compile to Rust.
+## Sema Is the Thing
 
+Sema is a universal typed binary format — the canonical
+representation. Everything else is a projection.
 
-## One Binary, Three Passes
+Aski is one text notation for specifying sema. It leverages
+existing text-based programming infrastructure (editors,
+compilers, terminals) as a pragmatic bootstrap path. The
+world has half a century of tooling for text-formatted
+pseudocode — aski rides that infrastructure to get to sema.
 
-askic is a single self-contained binary. You give it .aski
-source files. Everything else is built in.
+Eventually aski will be replaced by better ways to represent
+sema for human consumption. askic (the aski compiler) is a
+frontend. semac (the sema compiler) is the permanent backend.
 
 ```
-askic program.aski → data-tree + Rust types + .sema
+.aski → askic → .sema → semac → .rs
+       frontend        backend
 ```
 
-Internally, askic contains three layers, each built from
-the previous:
+Multiple frontends can produce .sema. semac doesn't know
+about aski. The boundary between notation and execution is
+the .sema file.
+
+
+## askic — The Aski Frontend
+
+A single self-contained binary. You give it .aski source
+files. It produces .sema binary.
+
+Internally, three layers — each a Rust crate:
 
 ```
-cc      (aski-core crate)  — .aski → Rust types
+cc      (aski-core crate)  — .aski → Rust types (language anatomy)
 askicc  (askicc crate)     — uses cc + .synth → scoped types + dialect structures
-askic   (askic crate)      — uses askicc → parser, data-tree builder, codegen
+askic   (askic crate)      — uses askicc → parser, data-tree builder
 ```
 
-Each layer is a Rust crate. askic depends on askicc, which
-depends on cc. The final binary is askic — it contains
-everything.
+askic depends on askicc depends on cc. One binary.
 
 
-## cc — Core Compiler (aski-core crate)
+### cc — Core Compiler (aski-core crate)
 
-A Rust crate that reads .aski declaration files and emits
-Rust types. The minimal bootstrap: turns .aski into
-compilable Rust.
+Reads aski-core's .aski anatomy files, emits Rust types.
+The minimal bootstrap. Hardcoded Rust parser — replaced by
+the engine's own parser when self-hosted.
 
-### Reads (at build time)
-
-aski-core's .aski anatomy files:
-- core/node.aski — NodeKind, Node, NameRef, Span
-- core/name.aski — NameDomain, Operator
-- core/scope.aski — ScopeKind, Scope, Declaration, Visibility
-
-### Produces
-
-Rust enum/struct definitions for the language anatomy:
-
+Produces:
 ```rust
 enum NodeKind { Root, Module, Enum, Struct, Newtype, ... }
 enum NameDomain { Type, Variant, Field, Trait, Method, ... }
 enum ScopeKind { Root, Module, Enum, Struct, ... }
 enum Operator { Add, Sub, Mul, ... }
 struct Node { ... }
-struct Span { ... }
 ```
 
-These are the fixed language types. They describe what aski
-IS — not any particular program.
-
-### Bootstrap-only
-
-cc is a hardcoded .aski parser written in Rust. Once the
-engine can compile aski, cc is replaced by the engine's own
-.aski parser — no more hardcoded Rust for declaration reading.
+Fixed language types — they describe what aski IS.
+Used by both askicc and askic.
 
 
-## askicc — Bootstrap Compiler (askicc crate)
+### askicc — Bootstrap Compiler (askicc crate)
 
-A Rust crate that uses cc's types and adds two capabilities:
+Does two things at build time:
 
-1. Reads .synth dialect files → structured dialect data
-2. Reads askic's .aski source → scoped type definitions
+1. Reads .synth dialect files → structured grammar data
+2. Reads askic's .aski source → scoped Rust types
 
-Both are BUILD-TIME inputs. Their outputs are compiled into
-the askic binary as generated Rust code. At runtime, askic
-has no files to read except user programs.
+Both compiled into the askic binary. At runtime askic has
+no files to read except user programs.
 
-### Synth processing
+Scoped types use the **enum-as-index** architecture:
 
-Reads the .synth dialect files and produces structured
-grammar data — dialect rules indexed by DialectKind. This
-is the grammar that askic's parser uses. Baked in, not read
-at runtime.
-
-### Scoped type generation
-
-Reads askic's own .aski source and produces scoped Rust
-types using the enum-as-index architecture:
-
-**Enums are lookups** — which specific domain? O(1) pattern
-match, exhaustive, zero strings.
-
-**Structs are composites** — a module HAS enums AND structs
-AND traits.
+**Enums are lookups** — which specific domain?
+**Structs are composites** — what does this scope contain?
 
 ```rust
-enum Modules {
-    Elements(Elements),
-}
+enum Modules { Elements(Elements) }
 
 struct Elements {
     Enums: ElementsEnums,
@@ -103,97 +84,65 @@ struct Elements {
     Traits: ElementsTraits,
 }
 
-enum ElementsEnums {
-    Element(Element),
-    Quality(Quality),
-}
-
+enum ElementsEnums { Element(Element), Quality(Quality) }
 enum Element { Fire, Earth, Air, Water }
-enum Quality { Passionate, Grounded, Intellectual, Intuitive }
-
 struct Point { Horizontal: F64, Vertical: F64 }
 ```
 
-Recursive nesting produces nested types:
-
-```rust
-struct Engine {
-    Enums: EngineEnums,
-    Fields: EngineFields,
-}
-
-enum EngineEnums { State(State) }
-enum State { Ready, Active, Done }
-enum EngineFields { Current(State) }
-```
-
-### Why askicc exists
-
-askicc does the heavy lifting so askic doesn't have to.
-Without it, askic would need to read .synth files at runtime,
-parse its own declarations, intern strings, build scope
-trees from scratch. askicc front-loads all of that into
-generated code. askic just uses what askicc prepared.
+Pattern matching = O(1) jump table. Exhaustive. Zero strings.
+The enum IS a static hashmap.
 
 
-## askic — Compiler (askic crate)
+### askic — Compiler (askic crate)
 
-The compiler. Everything above is built into it.
+Uses everything above. At runtime reads only user .aski source.
 
-### Contains (compiled in)
+- Its OWN types: compiled enum variants (zero strings)
+- USER types: read as strings, generates scoped Rust types
+- Produces: .sema binary (the canonical artifact)
 
-- cc's language types (NodeKind, NameDomain, etc.)
-- askicc's scoped types (askic's own declarations as enums)
-- askicc's dialect structures (the grammar, from .synth)
-- Hand-written Rust: parser, data-tree builder, codegen
-
-### Reads (at runtime)
-
-User .aski source files. Nothing else.
-
-### Two kinds of knowledge
-
-1. **Schema** (compile-time) — askic's own types are compiled
-   enum variants from askicc. Zero strings. Every name is a
-   machine discriminant.
-
-2. **Content** (runtime) — the data-tree askic builds while
-   parsing user source. Populated Node tree with values from
-   the user's program.
-
-### Produces
-
-1. **Rust types** — scoped enum/struct declarations for the
-   user's program. Same architecture as askicc's output.
-
-2. **Data-tree** — populated Node tree representing the
-   user's actual program. Each node has Kind (NodeKind),
-   name (variant from scoped enums), children, span.
-
-The types are the schema. The data-tree is the content.
+Two kinds of knowledge:
+- **Schema** (compile-time) — scoped enums from askicc
+- **Content** (runtime) — populated data-tree from parsing
 
 
-## semac — Sema Generator
+## semac — The Sema Backend
 
-Walks the data-tree from askic. Produces:
+Independent of askic. Reads .sema binary, compiles it.
 
-1. **module.sema** — pure binary. rkyv zero-copy, mmap-ready.
-   No strings.
+Any tool that produces valid .sema can feed semac.
 
-2. **module.aski-table.sema** — name projection. The only
-   file with strings. For tooling and display.
+Produces:
+1. **module.rs** — Rust codegen (the compilation target)
+2. **module.aski-table.sema** — name projection for tooling
 
-3. **module.rs** — Rust codegen. The compilation target
-   for the bootstrap engine.
+semac is permanent. askic is one frontend that may be replaced.
+
+
+## .sema — The Interface
+
+The .sema file is the boundary between notation and execution.
+
+- askic produces it (from .aski text)
+- semac consumes it (produces executable form)
+- Future frontends produce it (from visual editors, protocols, etc.)
+- The criome runtime consumes it directly
+
+.sema is pure binary. Domain variants as bytes. rkyv zero-copy,
+mmap-ready, deterministic. No strings.
+
+The .aski-table.sema is a name projection — maps domain variants
+back to human-readable names. It is NOT part of .sema itself.
+It's a separate file for tooling. The .sema file is self-contained.
 
 
 ## Repo Structure
 
 ```
-aski-core    — .aski anatomy files + cc crate (Rust)
-askicc       — askicc crate (depends on cc) + .synth files
-askic        — askic crate (depends on askicc) + hand-written parser/codegen
-semac        — semac crate (depends on askic)
+aski-core    — .aski anatomy files + cc crate
+askicc       — askicc crate + .synth dialect files
+askic        — askic crate (the frontend binary)
+semac        — semac crate (the backend binary)
 sema         — Nix aggregator
 aski         — language spec
 ```
@@ -203,43 +152,35 @@ aski         — language spec
 ```
 aski-core/flake.nix  — builds cc, runs cc on .aski → Rust types
 askicc/flake.nix     — inputs aski-core, builds askicc
-askic/flake.nix      — inputs askicc, builds askic (the compiler binary)
-semac/flake.nix      — inputs askic
+askic/flake.nix      — inputs askicc, builds askic
+semac/flake.nix      — independent (reads .sema, no askic dependency)
 sema/flake.nix       — aggregator, nix flake check runs all
 ```
 
-The user installs askic. One binary. Feeds it .aski files.
+Note: semac does NOT depend on askic in the Nix build. It
+depends on the .sema format specification, not on the frontend
+that produces .sema files.
 
 
 ## Advantages
 
-**Self-contained.** askic has no runtime dependencies. No
-grammar files, no anatomy files, no separate tools. One
-binary, one input format.
+**Sema survives aski.** When better notations exist, they
+produce .sema directly. semac doesn't change. The backend is
+permanent.
 
-**Zero-cost type system.** Scoped enums are jump tables.
-Pattern matching is O(1). Exhaustive by construction. The
-Rust compiler enforces completeness.
+**Frontend independence.** askic and semac communicate through
+.sema binary only. No shared types, no shared libraries, no
+coupling. Replace the frontend without touching the backend.
 
-**No strings in askic's own types.** Every name in askic's
-own source is a compiled enum variant. Strings exist only
-transiently while parsing user source.
+**Self-contained binary.** askic has no runtime dependencies.
+One binary, one input format, one output format.
 
-**Shape IS meaning.** Generated Rust mirrors aski structure
-exactly. Enum = one-of. Struct = all-of. Newtype = wrapper.
-No impedance mismatch.
+**Zero-cost type system.** Scoped enums are jump tables. The
+Rust compiler enforces completeness. No strings in askic's
+own types.
 
-**Scope IS the type hierarchy.** No runtime scope data
-structure. The nesting of generated types IS the scoping.
+**Shape IS meaning.** Generated Rust mirrors aski exactly.
+Enum = one-of. Struct = all-of. Newtype = wrapper.
 
-**Each layer makes the next elegant.** cc makes askicc
-elegant. askicc makes askic elegant. The complexity is
-front-loaded into build-time code generation.
-
-
-## Self-Hosted Engine
-
-After bootstrap: the engine itself is written in aski instead
-of Rust. cc is replaced by the engine's own .aski parser.
-Same architecture, same passes. The engine still compiles
-to Rust — Rust is the target, not the implementation language.
+**Each layer makes the next elegant.** cc makes askicc elegant.
+askicc makes askic elegant. The complexity is front-loaded.
