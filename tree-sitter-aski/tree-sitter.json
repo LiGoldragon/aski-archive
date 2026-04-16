@@ -13,9 +13,9 @@
     }
   ],
   "metadata": {
-    "version": "0.1.0",
+    "version": "0.17.0",
     "license": "MIT",
-    "description": "Tree-sitter grammar for the Aski language (v0.9)",
+    "description": "Tree-sitter grammar for the Aski language (v0.17)",
     "authors": [
       {
         "name": "Li"

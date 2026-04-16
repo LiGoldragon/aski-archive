@@ -1,44 +1,30 @@
-;; Aski v0.9 — scope and local variable tracking
+;; Aski v0.17 — scope and local variable tracking
 
 ;; =============================================================
 ;; Scopes
 ;; =============================================================
 
-;; Function bodies create new scopes
-(function_body) @local.scope
-
-;; Module declarations
-(module_decl) @local.scope
-
-;; Trait impl bodies
+(block_body) @local.scope
+(match_body) @local.scope
+(method_def) @local.scope
 (trait_impl) @local.scope
-
-;; Grammar rule bodies
-(grammar_rule) @local.scope
-
-;; Trait bodies
-(trait_body) @local.scope
+(process_block) @local.scope
 
 ;; =============================================================
 ;; Definitions
 ;; =============================================================
 
-;; Binding declarations: @Name Type
-(binding_decl name: (instance_ref) @local.definition)
-
-;; Function parameters
+(instance_stmt (instance_ref) @local.definition)
+(mutation_stmt (mutable_ref) @local.definition)
 (param (instance_ref) @local.definition)
-(param (borrow_ref (instance_ref)) @local.definition)
-(param (mutable_borrow_ref (instance_ref)) @local.definition)
+(param (borrow_ref) @local.definition)
+(param (mutable_ref) @local.definition)
 
 ;; =============================================================
 ;; References
 ;; =============================================================
 
-;; Instance references in expressions
 (instance_ref) @local.reference
 (self_ref) @local.reference
-
-;; Borrow references
-(borrow_ref (instance_ref) @local.reference)
-(mutable_borrow_ref (instance_ref) @local.reference)
+(borrow_ref) @local.reference
+(mutable_ref) @local.reference
