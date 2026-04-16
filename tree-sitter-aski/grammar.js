@@ -29,8 +29,6 @@ module.exports = grammar({
   word: $ => $._lower_ident,
 
   conflicts: $ => [
-    // Module exports vs enum bare variants
-    [$.module_decl, $.bare_variant],
     // Statements: instance vs expr
     [$.instance_stmt, $._primary_expr],
     [$.mutation_stmt, $._primary_expr],
@@ -44,10 +42,13 @@ module.exports = grammar({
   ],
 
   rules: {
-    source_file: $ => repeat($._top_level),
+    // Module is always first — positional rule from Root.synth
+    source_file: $ => seq(
+      $.module_decl,
+      repeat($._top_level),
+    ),
 
     _top_level: $ => choice(
-      $.module_decl,
       $.enum_decl,
       $.trait_decl,
       $.trait_impl,
@@ -162,13 +163,13 @@ module.exports = grammar({
     // First () at root is always the module declaration
     // =========================================================
 
-    module_decl: $ => prec.dynamic(3, seq(
+    module_decl: $ => seq(
       '(',
       field('name', $.type_identifier),
       repeat(choice($.type_identifier, $.identifier)),
       repeat($.module_import),
       ')',
-    )),
+    ),
 
     // [ModuleName Import1 Import2]
     module_import: $ => seq(
