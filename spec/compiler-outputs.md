@@ -1,300 +1,244 @@
-# Bootstrap Sema Engine — Compiler Outputs
+# Bootstrap Sema Engine — Architecture
 
 The bootstrap engine is written in Rust. When the engine
 can compile aski, all Rust is rewritten in aski (self-hosted).
-The cc binary exists only in the bootstrap.
 
 
-## The Bootstrap Chain
+## One Binary, Three Passes
+
+askic is a single self-contained binary. You give it .aski
+source files. Everything else is built in.
 
 ```
-aski-core/cc    → Rust types (language anatomy)
-                     ↓ used by both askicc and askic
-askicc          → Rust types (askic's declarations)
-                     ↓
-askic           → Rust types (user declarations) + data-tree (user program)
-                     ↓
-semac           → .sema binary + .aski-table.sema + Rust codegen
+askic program.aski → data-tree + Rust types + .sema
 ```
 
-Two kinds of output:
-- **Types** (schema) — what CAN exist. Compile-time.
-  Generated Rust enum/struct definitions.
-- **Data-tree** (content) — what DOES exist in this
-  specific program. Runtime. Populated node tree.
+Internally, askic contains three layers, each built from
+the previous:
 
-cc and askicc produce only types. askic produces types AND
-a data-tree. semac consumes the data-tree and produces
-binary.
+```
+cc      (aski-core crate)  — .aski → Rust types
+askicc  (askicc crate)     — uses cc + .synth → scoped types + dialect structures
+askic   (askic crate)      — uses askicc → parser, data-tree builder, codegen
+```
+
+Each layer is a Rust crate. askic depends on askicc, which
+depends on cc. The final binary is askic — it contains
+everything.
 
 
-## cc — Core Compiler (lives in aski-core)
+## cc — Core Compiler (aski-core crate)
 
-A minimal hardcoded Rust binary. Exists because .aski files
-are not compilable — cc solves the bootstrap problem by
-turning .aski definitions into Rust.
+A Rust crate that reads .aski declaration files and emits
+Rust types. The minimal bootstrap: turns .aski into
+compilable Rust.
 
-### Reads
+### Reads (at build time)
 
-The .aski anatomy files in aski-core:
+aski-core's .aski anatomy files:
 - core/node.aski — NodeKind, Node, NameRef, Span
 - core/name.aski — NameDomain, Operator
 - core/scope.aski — ScopeKind, Scope, Declaration, Visibility
 
 ### Produces
 
-Rust types: the base language anatomy.
+Rust enum/struct definitions for the language anatomy:
 
 ```rust
-enum NodeKind {
-    Root, Module, Domain, Struct, Newtype,
-    Variant, DataVariant, StructVariant,
-    NestedDomain, NestedStruct,
-    TypedField, SelfTypedField,
-    TypeApplication, TypeParam, BoundedParam, ...
-}
-
+enum NodeKind { Root, Module, Enum, Struct, Newtype, ... }
 enum NameDomain { Type, Variant, Field, Trait, Method, ... }
-enum ScopeKind { Root, Module, Domain, Struct, Trait, ... }
+enum ScopeKind { Root, Module, Enum, Struct, ... }
 enum Operator { Add, Sub, Mul, ... }
 struct Node { ... }
 struct Span { ... }
-struct Scope { ... }
 ```
 
-These are FIXED language types — they describe what aski IS.
-They change only when the language specification changes.
+These are the fixed language types. They describe what aski
+IS — not any particular program.
 
-cc's output is used by BOTH askicc and askic.
+### Bootstrap-only
 
-### Why cc is bootstrap-only
-
-Once the self-hosted engine exists, aski-core's .aski files
-are compiled by the engine itself. cc is no longer needed.
+cc exists because .aski files aren't self-compiling. Once
+the self-hosted engine exists, cc is unnecessary.
 
 
-## askicc — Bootstrap Compiler
+## askicc — Bootstrap Compiler (askicc crate)
 
-Does the same job as cc, but at the next level. cc turns
-aski-core into Rust types. askicc turns askic's source into
-Rust types. Same kind of output — just enum/struct
-definitions. No data-tree, no grammar processing.
+A Rust crate that uses cc's types and adds two capabilities:
 
-### Built from
+1. Reads .synth dialect files → structured dialect data
+2. Reads askic's .aski source → scoped type definitions
 
-- cc's generated Rust (the base language types)
-- Hand-written Rust in askicc repo
+Both are BUILD-TIME inputs. Their outputs are compiled into
+the askic binary as generated Rust code. At runtime, askic
+has no files to read except user programs.
 
-### Reads
+### Synth processing
 
-askic's .aski source files — the declarations that define
-askic's own types. Not arbitrary user programs.
+Reads the .synth dialect files and produces structured
+grammar data — dialect rules indexed by DialectKind. This
+is the grammar that askic's parser uses. Baked in, not read
+at runtime.
 
-### Produces
+### Scoped type generation
 
-Rust types: **scoped declaration types** for everything
-declared in askic's .aski source.
+Reads askic's own .aski source and produces scoped Rust
+types using the enum-as-index architecture:
 
-The key principle: **enums are lookups, structs are
-composites**. The generated Rust mirrors aski's structure:
+**Enums are lookups** — which specific domain? O(1) pattern
+match, exhaustive, zero strings.
 
-- Enum → Rust enum (which variant?)
-- Struct → Rust struct (all fields together)
-- Module → Rust struct (has domains AND structs AND traits)
-- Each category within a scope → Rust enum (which specific one?)
-
-Enums serve as **static indexes** — pattern matching on an
-enum variant is a jump table. O(1), no hashing, no strings,
-exhaustive. The enum IS the hashmap.
-
-For askic .aski source like:
-
-```aski
-(Elements Element Quality describe)
-(Element Fire Earth Air Water)
-(Quality Passionate Grounded Intellectual Intuitive)
-{Point (Horizontal F64) (Vertical F64)}
-```
-
-askicc generates:
+**Structs are composites** — a module HAS enums AND structs
+AND traits.
 
 ```rust
-// Top-level: which module?
 enum Modules {
     Elements(Elements),
 }
 
-// Module composite: what does Elements contain?
 struct Elements {
-    Domains: ElementsDomains,
+    Enums: ElementsEnums,
     Structs: ElementsStructs,
     Traits: ElementsTraits,
 }
 
-// Lookup: which domain in this module?
-enum ElementsDomains {
+enum ElementsEnums {
     Element(Element),
     Quality(Quality),
 }
 
-// Lookup: which struct in this module?
-enum ElementsStructs {
-    Point(Point),
-}
-
-// Lookup: which trait?
-enum ElementsTraits {
-    describe,
-}
-
-// Enum — its variants
 enum Element { Fire, Earth, Air, Water }
 enum Quality { Passionate, Grounded, Intellectual, Intuitive }
 
-// Struct — its fields
 struct Point { Horizontal: F64, Vertical: F64 }
 ```
 
-Recursive nesting works naturally:
+Recursive nesting produces nested types:
 
 ```rust
-// Struct with nested enum
 struct Engine {
-    Domains: EngineDomains,
+    Enums: EngineEnums,
     Fields: EngineFields,
 }
 
-enum EngineDomains {
-    State(State),
-}
-
+enum EngineEnums { State(State) }
 enum State { Ready, Active, Done }
-
-enum EngineFields {
-    Current(State),  // typed field
-}
+enum EngineFields { Current(State) }
 ```
 
-Data-carrying enum variants:
+### Why askicc exists
 
-```rust
-enum Shape {
-    Circle(F64),
-    Rectangle(Rectangle),
-    Triangle(F64),
-}
-
-struct Rectangle { Width: F64, Height: F64 }
-```
+askicc does the heavy lifting so askic doesn't have to.
+Without it, askic would need to read .synth files at runtime,
+parse its own declarations, intern strings, build scope
+trees from scratch. askicc front-loads all of that into
+generated code. askic just uses what askicc prepared.
 
 
-## askic — Compiler
+## askic — Compiler (askic crate)
 
-The real compiler. cc and askicc prepare its type system.
-askic does the parsing, scope building, and data-tree
-construction.
+The compiler. Everything above is built into it.
 
-### Built from
+### Contains (compiled in)
 
-- cc's generated Rust (base language types)
-- askicc's generated Rust (scoped types for askic's own
-  source — the schema)
-- Hand-written Rust in askic repo (synth engine, expression
-  parser, scope builder, data-tree constructor, codegen)
+- cc's language types (NodeKind, NameDomain, etc.)
+- askicc's scoped types (askic's own declarations as enums)
+- askicc's dialect structures (the grammar, from .synth)
+- Hand-written Rust: parser, data-tree builder, codegen
 
-### Key property
+### Reads (at runtime)
 
-askic has TWO kinds of knowledge:
+User .aski source files. Nothing else.
 
-1. **Schema** (compile-time) — the scoped enum/struct types
-   from askicc. These define what CAN exist. When askic
-   references its own types, every name is a compiled enum
-   variant. Zero strings.
+### Two kinds of knowledge
 
-2. **Content** (runtime) — the data-tree it builds while
-   parsing. This is a populated Node tree with actual values
-   from the source being compiled.
+1. **Schema** (compile-time) — askic's own types are compiled
+   enum variants from askicc. Zero strings. Every name is a
+   machine discriminant.
 
-### Reads
-
-1. The .synth dialect files — the grammar
-2. User .aski source files — the program to compile
+2. **Content** (runtime) — the data-tree askic builds while
+   parsing user source. Populated Node tree with values from
+   the user's program.
 
 ### Produces
 
 1. **Rust types** — scoped enum/struct declarations for the
-   user's program, same structure as askicc's output but
-   generated from the user's source.
+   user's program. Same architecture as askicc's output.
 
-2. **Data-tree** — a populated Node tree representing the
-   user's actual program. Each node has a Kind (from cc's
-   NodeKind), a name (a variant from the scoped enums), and
-   children (more nodes).
+2. **Data-tree** — populated Node tree representing the
+   user's actual program. Each node has Kind (NodeKind),
+   name (variant from scoped enums), children, span.
 
 The types are the schema. The data-tree is the content.
-semac needs BOTH.
-
-### Strings inside askic
-
-When parsing USER source: strings exist (reading tokens from
-text). askic's OWN types: zero strings (compiled enum
-variants from askicc). Output: Rust source text (generated
-code) + data-tree (populated with enum variants).
 
 
 ## semac — Sema Generator
 
-### Built from
+Walks the data-tree from askic. Produces:
 
-- cc's generated Rust (base language types)
-- askic's output (user's scoped types + data-tree)
-- Hand-written Rust in semac repo (serialization, name
-  table generation)
+1. **module.sema** — pure binary. rkyv zero-copy, mmap-ready.
+   No strings.
 
-### Reads
+2. **module.aski-table.sema** — name projection. The only
+   file with strings. For tooling and display.
 
-The data-tree from askic — the populated Node tree. Plus
-the generated types for the user's declarations.
-
-### Produces
-
-1. **module.sema** — pure binary. The data-tree serialized
-   as domain variants. rkyv zero-copy, mmap-ready. No
-   strings.
-
-2. **module.aski-table.sema** — name projection. Maps domain
-   variants back to aski source names. The only file with
-   strings. For tooling and display.
-
-3. **module.rs** — Rust codegen. Temporary bootstrap output.
-   Goes away when the engine self-hosts.
+3. **module.rs** — temporary Rust codegen. Goes away when
+   the engine self-hosts.
 
 
-## Advantages of the Enum-as-Index Architecture
+## Repo Structure
 
-**Zero-cost lookup.** Pattern matching on an enum is a jump
-table. O(1), no hashing, no string comparison, no runtime
-allocation.
+```
+aski-core    — .aski anatomy files + cc crate (Rust)
+askicc       — askicc crate (depends on cc) + .synth files
+askic        — askic crate (depends on askicc) + hand-written parser/codegen
+semac        — semac crate (depends on askic)
+sema         — Nix aggregator
+aski         — language spec
+```
 
-**Exhaustive by construction.** Add a variant to a domain,
-the enum changes, every match that doesn't handle it fails
-to compile. No silent missing cases.
+### Nix Build
 
-**Shape IS the meaning.** Enum = one-of (domain). Struct =
-all-of (struct/module). The generated Rust isn't a
-representation of aski — it IS aski in Rust syntax.
+```
+aski-core/flake.nix  — builds cc, runs cc on .aski → Rust types
+askicc/flake.nix     — inputs aski-core, builds askicc
+askic/flake.nix      — inputs askicc, builds askic (the compiler binary)
+semac/flake.nix      — inputs askic
+sema/flake.nix       — aggregator, nix flake check runs all
+```
 
-**Scope IS the type hierarchy.** No separate scope tree data
-structure. The nesting of types IS the scoping.
+The user installs askic. One binary. Feeds it .aski files.
 
-**Strings eliminated at compilation.** Each stage reads
-source text (strings) and produces types (enums). Once
-compiled, the enum variants are machine discriminants.
+
+## Advantages
+
+**Self-contained.** askic has no runtime dependencies. No
+grammar files, no anatomy files, no separate tools. One
+binary, one input format.
+
+**Zero-cost type system.** Scoped enums are jump tables.
+Pattern matching is O(1). Exhaustive by construction. The
+Rust compiler enforces completeness.
+
+**No strings in askic's own types.** Every name in askic's
+own source is a compiled enum variant. Strings exist only
+transiently while parsing user source.
+
+**Shape IS meaning.** Generated Rust mirrors aski structure
+exactly. Enum = one-of. Struct = all-of. Newtype = wrapper.
+No impedance mismatch.
+
+**Scope IS the type hierarchy.** No runtime scope data
+structure. The nesting of generated types IS the scoping.
+
+**Each layer makes the next elegant.** cc makes askicc
+elegant. askicc makes askic elegant. The complexity is
+front-loaded into build-time code generation.
 
 
 ## Self-Hosted Engine
 
-After bootstrap succeeds, replace "Rust" with "aski" at
-every level. cc disappears — the engine compiles aski-core
-directly. The architecture is identical, the output format
-changes.
+After bootstrap: replace Rust with aski at every layer.
+cc disappears — the engine compiles aski-core directly.
+Same architecture, same passes, different implementation
+language.
