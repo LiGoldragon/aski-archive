@@ -182,8 +182,8 @@ Walks the data-tree from askic. Produces:
 2. **module.aski-table.sema** — name projection. The only
    file with strings. For tooling and display.
 
-3. **module.rs** — temporary Rust codegen. Goes away when
-   the engine self-hosts.
+3. **module.rs** — Rust codegen. The compilation target
+   for the bootstrap engine.
 
 
 ## Repo Structure
