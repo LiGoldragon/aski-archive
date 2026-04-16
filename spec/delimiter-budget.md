@@ -14,7 +14,7 @@
 ## Root.synth — Top Level
 
 ```
-()      Module (first), Domain, TraitDecl
+()      Module (first), Enum, TraitDecl
 []      TraitImpl
 {}      Struct
 {| |}   Const
@@ -26,13 +26,13 @@
 ALL SIX USED. Newtype is the only undelimited root construct.
 
 
-## Domain.synth — Inside (Domain ...)
+## Enum.synth — Inside (Enum ...)
 
 ```
 ()      data-carrying variant
 {}      struct variant
 []      type application in variant payload
-(| |)   nested domain definition
+(| |)   nested enum definition
 {| |}   nested struct definition
 [| |]   free
 ```
@@ -44,7 +44,7 @@ ALL SIX USED. Newtype is the only undelimited root construct.
 ()      typed field
 {}      (enclosing)
 []      type application in field type (via Type.synth)
-(| |)   nested domain definition
+(| |)   nested enum definition
 {| |}   nested struct definition
 [| |]   free
 ```

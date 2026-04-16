@@ -5,22 +5,36 @@ reconsideration. New syntax, new dialects, and new engine work
 must conform to all of them.
 
 
+## Domain = Any Data Definition
+
+A **domain** is the overarching concept for any data definition.
+Enum, struct, and newtype are three forms of domain:
+
+- **Enum** `()` — one-of. `(Element Fire Earth Air Water)`
+- **Struct** `{}` — all-of. `{Point (Horizontal F64) (Vertical F64)}`
+- **Newtype** bare — wraps one type. `Counter U32`
+
+The delimiter determines the form. All three are domains.
+Enums and structs are two sides of the same thing — the two
+shapes that composed data takes. A domain IS data structure.
+
+"Domain" never means just "enum." If you mean the enum form
+specifically, say "enum."
+
+
 ## Everything Is a Type
 
 There are no variables in aski. What other languages call a
-"variable declaration" or "allocation" is a **type instance
-declaration**.
+"variable declaration" is a **type instance declaration**.
 
-`@Counter U32/new(0)` does not allocate a variable named
-`counter` of type `U32`. It declares a newtype `Counter`
+`@Counter U32/new(0)` declares a newtype domain `Counter`
 wrapping a `U32` instance. The `@` sigil means "this is a
 thing now" — it brings a type into existence and creates an
 instance of it.
 
 `@Counter` is PascalCase because it is a THING, not an action.
-PascalCase = types, domains, variants, modules, structs.
-camelCase = traits, methods, fields. There is no camelCase
-after `@`.
+PascalCase = types, enums, structs, modules, variants, fields.
+camelCase = traits, methods. There is no camelCase after `@`.
 
 
 ## Names Are Meaningful
@@ -65,9 +79,9 @@ Synth dialects define what each position means. There are no
 keywords or special tokens to disambiguate — the dialect's
 parse position is the sole authority.
 
-`()` at root level = domain definition or module declaration.
+`()` at root level = enum or module declaration.
 `()` inside a struct = typed field.
-`()` inside a body = grouping or constructor.
+`()` inside a body = arguments.
 
 The parser always knows which dialect is active, so there is
 never ambiguity.
@@ -109,11 +123,11 @@ ontology grows, strings collapse to domain variants.
 ## Scopes Are a Tree
 
 Names live in a scope tree, not a flat global registry. Every
-syntactic nesting level (module, domain, struct, method, block,
+syntactic nesting level (module, enum, struct, method, block,
 match arm, loop) creates a scope. The same name in different
 scopes = different things.
 
-Recursive nesting (`(| |)` for nested domains, `{| |}` for
+Recursive nesting (`(| |)` for nested enums, `{| |}` for
 nested structs) creates arbitrarily deep scope chains. Name
 resolution walks up from the current scope toward root. First
 match wins (shadowing).
@@ -134,21 +148,21 @@ new local type. Shadowing via `@` is not possible — use a
 different name.
 
 
-## Enums Come From Data
+## Domains Come From Data
 
-Writing an enum by hand in Rust instead of defining it in
-`.aski` is always wrong. The `.aski` definition IS the source
-of truth. The bootstrap compiler derives all enums from the
-data — they are never hand-maintained lists.
+Writing an enum or struct by hand in Rust instead of defining
+it in `.aski` is always wrong. The `.aski` definition IS the
+source of truth. The bootstrap compiler derives all types from
+the data — they are never hand-maintained.
 
-DialectKind is derived from `.synth` filenames (28 PascalCase
-files = 28 variants). NodeKind variants map to synth rules.
-Name domains are defined in `core/name.aski`.
+DialectKind is derived from `.synth` filenames (PascalCase
+files = variants). NodeKind variants map to synth rules.
+Name classification is defined in `core/name.aski`.
 
 
 ## PascalCase and camelCase
 
-PascalCase = things. Types, domains, structs, modules,
+PascalCase = things. Types, enums, structs, modules,
 variants, fields, type parameters, instances.
 
 camelCase = actions. Traits, methods.
@@ -212,10 +226,9 @@ language properly.
 
 ## No Hand-Maintained Lists
 
-Every list of domain names, enum variants, or dispatch tables
-in source code is a bug. If a domain changes, hand lists
-silently break. Enums are derived from .aski data, never
-hand-written.
+Every list of names, enum variants, or dispatch tables in
+source code is a bug. If a domain changes, hand lists silently
+break. Types are derived from .aski data, never hand-written.
 
 
 ## Pure Binary Means Pure Binary
@@ -229,13 +242,12 @@ representations of any kind. The bytes ARE the protocol.
 
 Repo name minus `-aski` suffix = module name. `astro-aski` →
 module `astro`. The `-aski` suffix says what language the repo
-is written in, not what it's about. The module name is the
-domain identity.
+is written in, not what it's about.
 
 
 ## Astrology, Not Astronomy
 
-The astrological domains (Sign, Planet, House, Dignity) come
+The astrological types (Sign, Planet, House, Dignity) come
 from astrological tradition — Hellenistic, Vedic, medieval.
 Never use "astronomical" to describe these. The traditions are
 Ptolemy, Valens, Brennan, Lilly — astrologers, not astronomers.

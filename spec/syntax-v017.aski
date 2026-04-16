@@ -14,7 +14,7 @@
 ;;   & = trait combinator / = path (Type/Variant)
 ;;
 ;; At root:
-;;   ()      Module (first, required), Domain, TraitDecl
+;;   ()      Module (first, required), Enum, TraitDecl
 ;;   []      TraitImpl
 ;;   {}      Struct
 ;;   {| |}   Const
@@ -30,12 +30,12 @@
 ;;   ^       Early return (sigil)
 ;;
 ;; Delimiters in definitions (recursive nesting):
-;;   (| |)   Nested domain inside domain/struct
+;;   (| |)   Nested enum inside domain/struct
 ;;   {| |}   Nested struct inside domain/struct
 ;;   ()      Typed field inside struct
 ;;   []      Type application (everywhere)
 ;;
-;; PascalCase = things (types, domains, variants, modules)
+;; PascalCase = things (types, enums, variants, modules)
 ;; camelCase  = actions (traits, methods, fields)
 
 
@@ -47,7 +47,7 @@
 
 
 ;; =============================================================
-;; DOMAINS
+;; ENUMS
 ;; =============================================================
 
 (Element Fire Earth Air Water)
@@ -59,7 +59,7 @@
 (Option (Some $Value) None)
 (Result (Ok $Output) (Err $Failure))
 
-;; nested domain inside domain
+;; nested enum inside enum
 (Token
   (Ident String)
   (Number I64)
@@ -94,7 +94,7 @@ Items [Vec Item]
   Name
   {| Config (Timeout U32) (Retries U32) |}}
 
-;; nested domain inside struct
+;; nested enum inside struct
 {Engine
   (| State Ready Active Done |)
   (Current State)}
@@ -245,7 +245,7 @@ Items [Vec Item]
 ;; GENERICS
 ;; =============================================================
 
-;; parameterized domain
+;; parameterized enum
 (Option (Some $Value) None)
 (Result (Ok $Output) (Err $Failure))
 

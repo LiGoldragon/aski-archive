@@ -71,8 +71,8 @@ constructs appear inside it.
 ```
 Root
 ├── (Module)        → Module
-├── (Domain)        → Domain → variants (bare, data, struct)
-│                              → (| |) nested domain
+├── (Enum)          → Enum → variants (bare, data, struct)
+│                              → (| |) nested enum
 │                              → {| |} nested struct
 │                              → [] type application
 ├── (traitDecl)     → TraitDecl → [signatures] → Signature → Param, Type
@@ -86,7 +86,7 @@ Root
 │                                                    ├── Match → Pattern
 │                                                    └── Expr (engine)
 ├── {Struct}        → Struct → (Field Type), bare self-typed
-│                              → (| |) nested domain
+│                              → (| |) nested enum
 │                              → {| |} nested struct
 ├── {| Const |}     → inline: Type @Value
 ├── (| Ffi |)       → Ffi → Signature → Param, Type
@@ -109,7 +109,7 @@ within synth.
 ## Delimiters Are Context-Dependent
 
 At root level:
-- `()`     — Module (first, required), Domain, TraitDecl
+- `()`     — Module (first, required), Enum, TraitDecl
 - `[]`     — TraitImpl
 - `{}`     — Struct
 - `{| |}`  — Const
@@ -127,7 +127,7 @@ In body context:
 In definitions (recursive nesting):
 - `()`     — Typed field (inside struct)
 - `[]`     — Type application (everywhere)
-- `(| |)`  — Nested domain (inside domain/struct)
+- `(| |)`  — Nested enum (inside domain/struct)
 - `{| |}`  — Nested struct (inside domain/struct)
 
 See delimiter-budget.md for the complete per-dialect allocation.

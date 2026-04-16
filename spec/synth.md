@@ -33,7 +33,7 @@ variant.
 
 ```
 Root.synth       → DialectKind::Root
-Domain.synth     → DialectKind::Domain
+Enum.synth       → DialectKind::Enum
 ExprAtom.synth   → DialectKind::ExprAtom
 ```
 
@@ -71,7 +71,7 @@ PascalCase `@Name` reads a PascalCase identifier.
 camelCase `@name` reads a camelCase identifier.
 
 ```synth
-@Domain          ;; reads a PascalCase name, declares it
+@Enum            ;; reads a PascalCase name, declares it
 @trait           ;; reads a camelCase name, declares it
 ```
 
@@ -80,7 +80,7 @@ camelCase `@name` reads a camelCase identifier.
 Pushes into another dialect to parse a sub-construct:
 
 ```synth
-<Domain>         ;; parse using Domain.synth
+<Enum>           ;; parse using Enum.synth
 <Type>           ;; parse using Type.synth
 <Expr>           ;; parse using Expr.synth
 ```
@@ -167,7 +167,7 @@ Matches a quoted string token in source:
 
 ```synth
 (@Module <Module>)
-// *(@Domain <Domain>)
+// *(@Enum <Enum>)
 // *(@trait <TraitDecl>)
 // *[@trait <TraitImpl>]
 // *{@Struct <Struct>}

@@ -98,10 +98,10 @@ declared in askic's .aski source.
 The key principle: **enums are lookups, structs are
 composites**. The generated Rust mirrors aski's structure:
 
-- Domain → enum (which variant?)
-- Struct → struct (all fields together)
-- Module → struct (has domains AND structs AND traits)
-- Each category within a scope → enum (which specific one?)
+- Enum → Rust enum (which variant?)
+- Struct → Rust struct (all fields together)
+- Module → Rust struct (has domains AND structs AND traits)
+- Each category within a scope → Rust enum (which specific one?)
 
 Enums serve as **static indexes** — pattern matching on an
 enum variant is a jump table. O(1), no hashing, no strings,
@@ -147,7 +147,7 @@ enum ElementsTraits {
     describe,
 }
 
-// Domain — its variants
+// Enum — its variants
 enum Element { Fire, Earth, Air, Water }
 enum Quality { Passionate, Grounded, Intellectual, Intuitive }
 
@@ -158,7 +158,7 @@ struct Point { Horizontal: F64, Vertical: F64 }
 Recursive nesting works naturally:
 
 ```rust
-// Struct with nested domain
+// Struct with nested enum
 struct Engine {
     Domains: EngineDomains,
     Fields: EngineFields,
@@ -175,7 +175,7 @@ enum EngineFields {
 }
 ```
 
-Data-carrying domain variants:
+Data-carrying enum variants:
 
 ```rust
 enum Shape {

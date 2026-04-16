@@ -74,7 +74,7 @@ $Clone&Debug&Display         ;; multiple bounds
 ```
 
 
-## Domain Definitions with Parameters
+## Enum Definitions with Parameters
 
 ### One parameter
 
@@ -126,7 +126,7 @@ struct Pair<A, B> { left: A, right: B }
 
 ## Recursive Nesting
 
-### Nested domain inside domain or struct — (| |)
+### Nested enum inside domain or struct — (| |)
 
 ```aski
 (Shape
@@ -203,7 +203,7 @@ TypeParamName        ;; identity of a type parameter
 
 ## Kinds (Implicit)
 
-Kind is inferred from the domain definition:
+Kind is inferred from the enum definition:
 
 ```aski
 (Option (Some $Value) None)            ;; 1 slot: Type -> Type
