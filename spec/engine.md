@@ -11,8 +11,8 @@
 The sema engine compiles aski source into sema binary. It is built
 in three stages, each its own repo and crate. We are writing the
 bootstrap engine in Rust. When the engine can compile aski, all
-the Rust will be rewritten in aski — producing the self-hosted
-engine.
+the engine itself will be written in aski — but still
+compiling to Rust.
 
 
 ## The Stages
@@ -207,6 +207,7 @@ This is what sema does — flat vectors indexed by variant.
   aski-core.
 - No strings in sema. Domain variants ARE the bytes.
 - No newline significance in any aski-family language.
-- .aski defines data, Rust implements behavior — until self-hosted.
+- .aski defines data, Rust implements behavior in the bootstrap.
+  Self-hosted: aski defines both, still targets Rust.
 - Each repo is its own crate, its own flake, its own stage.
 - The sema repo is the Nix authority. `nix flake check` is truth.

@@ -183,8 +183,8 @@ default. Mutation is always visible at the declaration site.
 Aski compiles to Rust via sema. Do not design constructs that
 Rust cannot express. No higher-kinded types. No dependent types
 (yet). The Rust bootstrap is temporary — once the engine
-compiles aski, all Rust gets rewritten in aski. But until then,
-Rust is the target and the constraint.
+compiles aski, the engine itself will be written in aski.
+Rust remains the compilation target.
 
 
 ## Instances Are Owned

@@ -1,7 +1,7 @@
 # Bootstrap Sema Engine — Architecture
 
-The bootstrap engine is written in Rust. When the engine
-can compile aski, all Rust is rewritten in aski (self-hosted).
+The bootstrap engine is written in Rust. The self-hosted
+engine will be written in aski but still compile to Rust.
 
 
 ## One Binary, Three Passes
@@ -58,8 +58,9 @@ IS — not any particular program.
 
 ### Bootstrap-only
 
-cc exists because .aski files aren't self-compiling. Once
-the self-hosted engine exists, cc is unnecessary.
+cc is a hardcoded .aski parser written in Rust. Once the
+engine can compile aski, cc is replaced by the engine's own
+.aski parser — no more hardcoded Rust for declaration reading.
 
 
 ## askicc — Bootstrap Compiler (askicc crate)
@@ -238,7 +239,7 @@ front-loaded into build-time code generation.
 
 ## Self-Hosted Engine
 
-After bootstrap: replace Rust with aski at every layer.
-cc disappears — the engine compiles aski-core directly.
-Same architecture, same passes, different implementation
-language.
+After bootstrap: the engine itself is written in aski instead
+of Rust. cc is replaced by the engine's own .aski parser.
+Same architecture, same passes. The engine still compiles
+to Rust — Rust is the target, not the implementation language.
