@@ -55,10 +55,13 @@
           rustc = toolchain;
         };
 
+        editor = import ./nix/editor.nix { inherit pkgs; };
+
       in {
         packages = {
           default = askic;
           inherit askic;
+          inherit (editor) tree-sitter-aski tree-sitter-aski-wasm aski-mode aski-ts-mode;
         };
 
         checks = {
